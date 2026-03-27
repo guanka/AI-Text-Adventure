@@ -8,7 +8,7 @@ import { useGameStore } from './stores/gameStore'
 import { GameResponse } from './api/gameApi'
 
 function App() {
-  const { gameState, startGame, makeChoice } = useGameStore()
+  const { gameState, startGame, makeChoice, sendCommand, isLoading } = useGameStore()
   const [showSessions, setShowSessions] = useState(false)
   
   if (showSessions) {
@@ -35,6 +35,8 @@ function App() {
         <ChoicePanel 
           choices={gameState.choices} 
           onChoice={makeChoice}
+          onCommand={sendCommand}
+          isLoading={isLoading}
         />
       </div>
     </div>

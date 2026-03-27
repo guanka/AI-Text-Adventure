@@ -120,6 +120,105 @@ html, body, #root {
   background: #fde68a;
 }
 
+.free-action-area {
+  margin-top: 4%;
+}
+
+.free-action-btn {
+  display: block;
+  width: 100%;
+  padding: 3%;
+  background: transparent;
+  border: 0.1rem dashed var(--primary);
+  border-radius: 2%;
+  text-align: center;
+  cursor: pointer;
+  font-family: serif;
+  color: var(--primary);
+  font-size: 0.875rem;
+  transition: all 0.2s;
+}
+
+.free-action-btn:hover {
+  background: #fef3c7;
+  border-style: solid;
+}
+
+.free-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.free-action-input {
+  display: flex;
+  flex-direction: column;
+  gap: 3%;
+}
+
+.free-action-input textarea {
+  width: 100%;
+  padding: 3%;
+  background: #fef3c7;
+  border: 0.1rem solid var(--primary);
+  border-radius: 2%;
+  font-family: serif;
+  color: var(--text);
+  resize: none;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+
+.free-action-input textarea:focus {
+  outline: none;
+  border-color: #d97706;
+  box-shadow: 0 0 0 0.1rem rgba(217, 119, 6, 0.3);
+}
+
+.free-action-buttons {
+  display: flex;
+  gap: 3%;
+}
+
+.free-action-cancel {
+  flex: 1;
+  padding: 3%;
+  background: transparent;
+  border: 0.1rem solid #d97706;
+  border-radius: 2%;
+  cursor: pointer;
+  font-family: serif;
+  color: var(--primary);
+  font-size: 0.875rem;
+  transition: background 0.2s;
+}
+
+.free-action-cancel:hover {
+  background: #fef3c7;
+}
+
+.free-action-send {
+  flex: 1;
+  padding: 3%;
+  background: var(--primary);
+  border: none;
+  border-radius: 2%;
+  cursor: pointer;
+  font-family: serif;
+  color: #fef3c7;
+  font-size: 0.875rem;
+  transition: background 0.2s;
+}
+
+.free-action-send:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.free-action-send:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .start-screen {
   height: 100vh;
   display: flex;

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { startGame, makeChoice, GameResponse, GameStatus } from '../api/gameApi'
+import { startGame, makeChoice, sendCommand, GameResponse } from '../api/gameApi'
 
 interface GameState extends GameResponse {}
 
@@ -49,7 +49,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     
     set({ isLoading: true, error: null })
     try {
-      const response = await makeChoice(gameState.session_id, command as any)
+      const response = await sendCommand(gameState.session_id, command)
       set({ gameState: response, isLoading: false })
     } catch {
       set({ error: '命令失败', isLoading: false })
