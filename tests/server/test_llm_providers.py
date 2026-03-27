@@ -1,5 +1,8 @@
 import pytest
 from server.llm.provider import LLMProvider, LLMFactory
+from server.llm.openrouter import OpenRouterClient
+from server.llm.minimax import MinimaxClient
+from server.llm.glm import GLMClient
 
 
 def test_llm_provider_enum():
@@ -8,81 +11,114 @@ def test_llm_provider_enum():
     assert LLMProvider.GLM.value == "glm"
 
 
-def test_llm_factory_create_openrouter(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
-    client = LLMFactory.create_client()
-    assert client.__class__.__name__ == "OpenRouterClient"
+class TestLLMFactory:
+    """LLMFactory.create_client 从统一环境变量读取配置"""
 
-
-def test_llm_factory_create_minimax(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "minimax")
-    client = LLMFactory.create_client()
-    assert client.__class__.__name__ == "MinimaxClient"
-
-
-def test_llm_factory_create_glm(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "glm")
-    client = LLMFactory.create_client()
-    assert client.__class__.__name__ == "GLMClient"
-
-
-def test_llm_factory_default_provider(monkeypatch):
-    """未设置 LLM_PROVIDER 时默认创建 OpenRouterClient"""
-    monkeypatch.delenv("LLM_PROVIDER", raising=False)
-    client = LLMFactory.create_client()
-    assert client.__class__.__name__ == "OpenRouterClient"
-
-
-def test_llm_factory_explicit_provider_override(monkeypatch):
-    """传入 provider 参数时优先使用参数值"""
-    monkeypatch.setenv("LLM_PROVIDER", "glm")
-    client = LLMFactory.create_client(provider="openrouter")
-    assert client.__class__.__name__ == "OpenRouterClient"
-
-
-class TestClientModels:
-    """验证各 client 内部 model 属性从环境变量读取"""
-
-    def test_openrouter_model_from_env(self, monkeypatch):
+    def test_create_openrouter(self, monkeypatch):
         monkeypatch.setenv("LLM_PROVIDER", "openrouter")
-        monkeypatch.setenv("OPENROUTER_MODEL", "my-test-model")
-        from server.llm.openrouter import OpenRouterClient
-        client = OpenRouterClient()
-        assert client.model == "my-test-model"
+        monkeypatch.setenv("API_KEY", "test-key")
+        monkeypatch.setenv("BASE_URL", "https://example.com/v1")
+        monkeypatch.setenv("MODEL", "test-model")
+        client = LLMFactory.create_client()
+        assert isinstance(client, OpenRouterClient)
 
-    def test_openrouter_model_default(self, monkeypatch):
+    def test_create_minimax(self, monkeypatch):
+        monkeypatch.setenv("LLM_PROVIDER", "minimax")
+        monkeypatch.setenv("API_KEY", "test-key")
+        monkeypatch.setenv("BASE_URL", "https://example.com/v1")
+        monkeypatch.setenv("MODEL", "test-model")
+        client = LLMFactory.create_client()
+        assert isinstance(client, MinimaxClient)
+
+    def test_create_glm(self, monkeypatch):
+        monkeypatch.setenv("LLM_PROVIDER", "glm")
+        monkeypatch.setenv("API_KEY", "test-key")
+        monkeypatch.setenv("BASE_URL", "https://example.com/v1")
+        monkeypatch.setenv("MODEL", "test-model")
+        client = LLMFactory.create_client()
+        assert isinstance(client, GLMClient)
+
+    def test_default_provider_is_openrouter(self, monkeypatch):
+        monkeypatch.delenv("LLM_PROVIDER", raising=False)
+        monkeypatch.setenv("API_KEY", "test-key")
+        monkeypatch.setenv("BASE_URL", "https://example.com/v1")
+        monkeypatch.setenv("MODEL", "test-model")
+        client = LLMFactory.create_client()
+        assert isinstance(client, OpenRouterClient)
+
+    def test_explicit_provider_overrides_env(self, monkeypatch):
+        monkeypatch.setenv("LLM_PROVIDER", "glm")
+        monkeypatch.setenv("API_KEY", "test-key")
+        monkeypatch.setenv("BASE_URL", "https://example.com/v1")
+        monkeypatch.setenv("MODEL", "test-model")
+        client = LLMFactory.create_client(provider="openrouter")
+        assert isinstance(client, OpenRouterClient)
+
+    def test_missing_api_key_returns_none(self, monkeypatch):
         monkeypatch.setenv("LLM_PROVIDER", "openrouter")
-        monkeypatch.delenv("OPENROUTER_MODEL", raising=False)
-        from server.llm.openrouter import OpenRouterClient
-        client = OpenRouterClient()
-        assert client.model == "openrouter-1.0"
+        monkeypatch.delenv("API_KEY", raising=False)
+        client = LLMFactory.create_client()
+        assert client is None
 
-    def test_minimax_model_from_env(self, monkeypatch):
-        monkeypatch.setenv("MINIMAX_MODEL", "MiniMax-M2.5")
-        from server.llm.minimax import MinimaxClient
-        client = MinimaxClient()
-        assert client.model == "MiniMax-M2.5"
+    def test_missing_base_url_returns_none(self, monkeypatch):
+        monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+        monkeypatch.setenv("API_KEY", "test-key")
+        monkeypatch.delenv("BASE_URL", raising=False)
+        client = LLMFactory.create_client()
+        assert client is None
 
-    def test_minimax_model_default(self, monkeypatch):
-        monkeypatch.delenv("MINIMAX_MODEL", raising=False)
-        from server.llm.minimax import MinimaxClient
-        client = MinimaxClient()
-        assert client.model == "MiniMax-M2.7"
+    def test_missing_model_returns_none(self, monkeypatch):
+        monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+        monkeypatch.setenv("API_KEY", "test-key")
+        monkeypatch.setenv("BASE_URL", "https://example.com/v1")
+        monkeypatch.delenv("MODEL", raising=False)
+        client = LLMFactory.create_client()
+        assert client is None
 
-    def test_glm_model_from_env(self, monkeypatch):
-        monkeypatch.setenv("GLM_MODEL", "glm-5")
-        from server.llm.glm import GLMClient
-        client = GLMClient()
-        assert client.model == "glm-5"
+    def test_unsupported_provider_returns_none(self, monkeypatch):
+        monkeypatch.setenv("LLM_PROVIDER", "invalid")
+        monkeypatch.setenv("API_KEY", "test-key")
+        monkeypatch.setenv("BASE_URL", "https://example.com/v1")
+        monkeypatch.setenv("MODEL", "test-model")
+        client = LLMFactory.create_client()
+        assert client is None
 
-    def test_glm_model_default(self, monkeypatch):
-        monkeypatch.delenv("GLM_MODEL", raising=False)
-        from server.llm.glm import GLMClient
-        client = GLMClient()
-        assert client.model == "glm-4"
 
-    def test_client_model_constructor_override(self):
-        """构造函数 model 参数优先于环境变量"""
-        from server.llm.glm import GLMClient
-        client = GLMClient(model="override-model")
-        assert client.model == "override-model"
+class TestClientInit:
+    """各 client 要求 api_key, base_url, model 三个参数"""
+
+    def test_openrouter_success(self):
+        client = OpenRouterClient(api_key="key", base_url="https://x.com/v1", model="m")
+        assert client.api_key == "key"
+        assert client.base_url == "https://x.com/v1"
+        assert client.model == "m"
+
+    def test_openrouter_missing_api_key_raises(self):
+        with pytest.raises(ValueError, match="api_key.*required"):
+            OpenRouterClient(base_url="https://x.com/v1", model="m")
+
+    def test_openrouter_missing_base_url_raises(self):
+        with pytest.raises(ValueError, match="base_url.*required"):
+            OpenRouterClient(api_key="key", model="m")
+
+    def test_openrouter_missing_model_raises(self):
+        with pytest.raises(ValueError, match="model.*required"):
+            OpenRouterClient(api_key="key", base_url="https://x.com/v1")
+
+    def test_minimax_success(self):
+        client = MinimaxClient(api_key="key", base_url="https://x.com/v1", model="m")
+        assert client.api_key == "key"
+        assert client.model == "m"
+
+    def test_minimax_missing_params_raises(self):
+        with pytest.raises(ValueError):
+            MinimaxClient()
+
+    def test_glm_success(self):
+        client = GLMClient(api_key="key", base_url="https://x.com/v1", model="m")
+        assert client.api_key == "key"
+        assert client.model == "m"
+
+    def test_glm_missing_params_raises(self):
+        with pytest.raises(ValueError):
+            GLMClient()

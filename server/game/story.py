@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from server.models.game import GameSession, GameStatus, Job, GameStatusPublic
 from server.llm.prompts import build_game_prompt, build_choice_prompt, build_command_prompt
 from server.game.sanity import SANITY_TRIGGERS, apply_sanity_damage, generate_sanity_event
@@ -7,6 +8,15 @@ from server.llm import LLMFactory, LLMProvider
 
 # LLM 配置
 llm_client = None
+
+def _extract_json(text: str) -> str:
+    """Extract JSON from markdown code block wrapping."""
+    text = text.strip()
+    pattern = r"^```(?:json)?\s*\n?(.*?)\n?\s*```"
+    match = re.match(pattern, text, re.DOTALL)
+    if match:
+        return match.group(1).strip()
+    return text
  
  
 # 开局故事节点
@@ -261,144 +271,110 @@ def initialize_llm():
 async def generate_opening_story_llm(session: GameSession) -> tuple[str, list]:
     """使用 LLM 生成开局故事"""
     global llm_client
-    if llm_client is None:
-        # 回退到简单版本
-        return _generate_opening_simple(session)
+
+    messages = build_game_prompt(
+        context=OPENING_SCENE,
+        player_action="游戏开始",
+        current_status=session.status.model_dump(),
+        job=session.job.value
+    )
+    
+    response = await llm_client.chat_completion(
+        messages=messages
+    )
+    
+    content = response["choices"][0]["message"]["content"]
     
     try:
-        messages = build_game_prompt(
-            context=OPENING_SCENE,
-            player_action="游戏开始",
-            current_status=session.status.model_dump(),
-            job=session.job.value
-        )
-        
-        response = await llm_client.chat_completion(
-            messages=messages
-        )
-        
-        content = response["choices"][0]["message"]["content"]
-        
-        try:
-            data = json.loads(content)
-            story = data.get("story", content)
-            choices = data.get("choices", ["继续"])
-            # 检查 story 是否是嵌套的 JSON 字符串，需要二次解析
-            if isinstance(story, str):
-                try:
-                    nested = json.loads(story)
-                    story = nested.get("story", story)
-                    choices = nested.get("choices", choices)
-                except json.JSONDecodeError:
-                    pass
-            return story, choices
-        except json.JSONDecodeError:
-            return content, ["继续"]
-    except Exception as e:
-        print(f"LLM 调用失败: {e}")
-        import traceback
-        traceback.print_exc()
-        if hasattr(e, 'response'):
-            print(f"Response status: {e.response.status_code}")
-            print(f"Response body: {e.response.text}")
-        return _generate_opening_simple(session)
+        data = json.loads(_extract_json(content))
+        story = data.get("story", content)
+        choices = data.get("choices", ["继续"])
+        # 检查 story 是否是嵌套的 JSON 字符串，需要二次解析
+        if isinstance(story, str):
+            try:
+                nested = json.loads(story)
+                story = nested.get("story", story)
+                choices = nested.get("choices", choices)
+            except json.JSONDecodeError:
+                pass
+        return story, choices
+    except json.JSONDecodeError:
+        return content, ["继续"]
 
 async def process_choice_llm(session: GameSession, choice_index: int) -> tuple[str, list]:
     """使用 LLM 处理选择"""
     global llm_client
-    if llm_client is None:
-        return _process_choice_simple(session, choice_index)
+
+    messages = build_choice_prompt(
+        context=session.current_story,
+        choice_index=choice_index,
+        job=session.job.value
+    )
+    
+    response = await llm_client.chat_completion(
+        messages=messages
+    )
+    
+    content = response["choices"][0]["message"]["content"]
     
     try:
-        messages = build_choice_prompt(
-            context=session.current_story,
-            choice_index=choice_index,
-            job=session.job.value
-        )
-        
-        response = await llm_client.chat_completion(
-            messages=messages
-        )
-        
-        content = response["choices"][0]["message"]["content"]
-        
-        try:
-            data = json.loads(content)
-            story = data.get("story", content)
-            choices = data.get("choices", ["继续"])
-            if isinstance(story, str):
-                try:
-                    nested = json.loads(story)
-                    story = nested.get("story", story)
-                    choices = nested.get("choices", choices)
-                except json.JSONDecodeError:
-                    pass
-            status_update = data.get("status_update", {})
-            if "hp_change" in status_update:
-                session.status.hp += status_update["hp_change"]
-            if "sanity_change" in status_update:
-                sanity_change = int(status_update["sanity_change"])
-                sanity_trigger = status_update.get("sanity_trigger")
-                if sanity_trigger:
-                    from server.game.sanity import apply_sanity_damage
-                    narrative, _ = apply_sanity_damage(session, abs(sanity_change), sanity_trigger)
-                    if narrative:
-                        story = f"{story}\n\n{narrative}"
-                else:
-                    session.status.sanity = max(0, int(getattr(session.status, 'sanity', 100)) + int(sanity_change))
-            return story, choices
-        except json.JSONDecodeError:
-            return content, ["继续"]
-    except Exception as e:
-        print(f"LLM 调用失败: {e}")
-        import traceback
-        traceback.print_exc()
-        if hasattr(e, 'response'):
-            print(f"Response status: {e.response.status_code}")
-            print(f"Response body: {e.response.text}")
-        return _process_choice_simple(session, choice_index)
+        data = json.loads(_extract_json(content))
+        story = data.get("story", content)
+        choices = data.get("choices", ["继续"])
+        if isinstance(story, str):
+            try:
+                nested = json.loads(story)
+                story = nested.get("story", story)
+                choices = nested.get("choices", choices)
+            except json.JSONDecodeError:
+                pass
+        status_update = data.get("status_update", {})
+        if "hp_change" in status_update:
+            session.status.hp += status_update["hp_change"]
+        if "sanity_change" in status_update:
+            sanity_change = int(status_update["sanity_change"])
+            sanity_trigger = status_update.get("sanity_trigger")
+            if sanity_trigger:
+                from server.game.sanity import apply_sanity_damage
+                narrative, _ = apply_sanity_damage(session, abs(sanity_change), sanity_trigger)
+                if narrative:
+                    story = f"{story}\n\n{narrative}"
+            else:
+                session.status.sanity = max(0, int(getattr(session.status, 'sanity', 100)) + int(sanity_change))
+        return story, choices
+    except json.JSONDecodeError:
+        return content, ["继续"]
 
 async def process_command_llm(session: GameSession, command: str) -> tuple[str, list]:
     """使用 LLM 处理命令"""
     global llm_client
-    if llm_client is None:
-        return _process_command_simple(session, command)
+
+    messages = build_command_prompt(
+        context=session.current_story,
+        command=command,
+        job=session.job.value
+    )
+    
+    response = await llm_client.chat_completion(
+        messages=messages
+    )
+    
+    content = response["choices"][0]["message"]["content"]
     
     try:
-        messages = build_command_prompt(
-            context=session.current_story,
-            command=command,
-            job=session.job.value
-        )
-        
-        response = await llm_client.chat_completion(
-            messages=messages
-        )
-        
-        content = response["choices"][0]["message"]["content"]
-        
-        try:
-            data = json.loads(content)
-            story = data.get("story", content)
-            choices = data.get("choices", [])
-            if isinstance(story, str):
-                try:
-                    nested = json.loads(story)
-                    story = nested.get("story", story)
-                    choices = nested.get("choices", choices)
-                except json.JSONDecodeError:
-                    pass
-            return story, choices
-        except json.JSONDecodeError:
-            return content, []
-    except Exception as e:
-        print(f"LLM 调用失败: {e}")
-        import traceback
-        traceback.print_exc()
-        if hasattr(e, 'response'):
-            print(f"Response status: {e.response.status_code}")
-            print(f"Response body: {e.response.text}")
-        return f"你执行了命令：{command}", []
+        data = json.loads(_extract_json(content))
+        story = data.get("story", content)
+        choices = data.get("choices", [])
+        if isinstance(story, str):
+            try:
+                nested = json.loads(story)
+                story = nested.get("story", story)
+                choices = nested.get("choices", choices)
+            except json.JSONDecodeError:
+                pass
+        return story, choices
+    except json.JSONDecodeError:
+        return content, []
 
 __all__ = [
     "generate_opening_story_llm",
