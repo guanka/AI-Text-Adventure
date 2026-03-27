@@ -22,6 +22,6 @@ if __name__ == "__main__":
         initialize_llm()
     except Exception as e:
         print(f"LLM 初始化失败: {e}")
-        print("LLM 功能将不可用，游戏将使用预设剧情")
+        exit(1)
 
     uvicorn.run(app, host="0.0.0.0", port=8000)

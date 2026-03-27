@@ -6,9 +6,11 @@ import httpx
 
 class GLMClient:
     def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None, model: Optional[str] = None):
-        self.api_key = api_key or os.getenv("GLM_API_KEY")
-        self.base_url = base_url or os.getenv("GLM_BASE_URL", "https://open.bigmodel.cn/api/paas/v4")
-        self.model = model or os.getenv("GLM_MODEL", "glm-4")
+        self.api_key = api_key
+        self.base_url = base_url
+        self.model = model
+        if not self.api_key or not self.base_url or not self.model:
+            raise ValueError("GLMClient initialization failed: api_key, base_url, and model are required.")
         self.client = httpx.AsyncClient(
             headers={"Authorization": f"Bearer {self.api_key}"},
             timeout=60.0

@@ -5,9 +5,11 @@ import httpx
 
 class OpenRouterClient:
     def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None, model: Optional[str] = None):
-        self.api_key = api_key or os.getenv("OPENROUTER_API_KEY")
-        self.base_url = base_url or "https://openrouter.ai/api/v1"
-        self.model = model or os.getenv("OPENROUTER_MODEL", "openrouter-1.0")
+        self.api_key = api_key
+        self.base_url = base_url
+        self.model = model
+        if not self.api_key or not self.base_url or not self.model:
+            raise ValueError("OpenRouterClient initialization failed: api_key, base_url, and model are required.")
         self.client = httpx.AsyncClient(
             headers={"Authorization": f"Bearer {self.api_key}"},
             timeout=60.0

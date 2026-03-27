@@ -5,9 +5,11 @@ import httpx
 
 class MinimaxClient:
     def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None, model: Optional[str] = None):
-        self.api_key = api_key or os.getenv("MINIMAX_API_KEY")
-        self.base_url = base_url or os.getenv("MINIMAX_BASE_URL", "https://api.minimax.io/v1")
-        self.model = model or os.getenv("MINIMAX_MODEL", "MiniMax-M2.7")
+        self.api_key = api_key
+        self.base_url = base_url
+        self.model = model
+        if not self.api_key or not self.base_url or not self.model:
+            raise ValueError("MinimaxClient initialization failed: api_key, base_url, and model are required.")
         self.client = httpx.AsyncClient(
             headers={"Authorization": f"Bearer {self.api_key}"},
             timeout=60.0
