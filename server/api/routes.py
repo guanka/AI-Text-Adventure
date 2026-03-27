@@ -14,23 +14,23 @@ from server.game.story import (
 
 app = FastAPI(title="AI Game API", version="0.1.0")
 
- 
 
-class LLMInitRequest(BaseModel):
-    api_key: str
-
-@app.post("/api/llm/init", response_model=dict)
-def init_llm(request: LLMInitRequest):
-    initialize_llm(request.api_key)
-    return {"status": "success", "message": "LLM initialized"}
-
-@app.get("/")
-def root():
-    return {"message": "AI Game API", "version": "0.1.0"}
 
 class SaveRequest(BaseModel):
     session_id: str
     save_name: Optional[str] = None
+
+@app.post("/api/llm/init", response_model=dict)
+def init_llm():
+    try:
+        initialize_llm()
+        return {"status": "success", "message": "LLM initialized"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+@app.get("/")
+def root():
+    return {"message": "AI Game API", "version": "0.1.0"}
 
 @app.get("/api/game/saves", response_model=list)
 def list_saves_route():

@@ -18,11 +18,10 @@ app.add_middleware(
 )
 
 if __name__ == "__main__":
-    api_key = os.getenv("OPENROUTER_API_KEY")
-    if not api_key:
-        print("警告：未设置 OPENROUTER_API_KEY，LLM 功能将不可用")
-        print("请在 .env 文件中设置 API Key 或通过 /api/llm/init 端点初始化")
-    else:
-        initialize_llm(api_key)
+    try:
+        initialize_llm()
+    except Exception as e:
+        print(f"LLM 初始化失败: {e}")
+        print("LLM 功能将不可用，游戏将使用预设剧情")
 
     uvicorn.run(app, host="0.0.0.0", port=8000)

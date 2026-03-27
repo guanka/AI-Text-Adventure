@@ -9,7 +9,6 @@ from server.llm import LLMFactory, LLMProvider
 llm_client = None
  
  
-LLM_MODEL = LLMFactory.get_default_model()
 # 开局故事节点
 OPENING_SCENE = """你醒来时发现自己身处一个陌生的村庄。
 
@@ -251,16 +250,13 @@ def _process_command_simple(session: GameSession, command: str) -> tuple[str, li
     else:
         return f"你执行了命令：{command}", []
 
-def initialize_llm(api_key: str = None):
+def initialize_llm():
     """初始化 LLM 客户端"""
     global llm_client
-    provider = os.getenv("LLM_PROVIDER", "openrouter").lower()
-    if provider == LLMProvider.MINIMAX.value:
-        from server.llm import MinimaxClient
-        llm_client = MinimaxClient(api_key=api_key)
-    else:
-        from server.llm import OpenRouterClient
-        llm_client = OpenRouterClient(api_key=api_key)
+    llm_client = LLMFactory.create_client()
+    if not llm_client:
+        print("LLM 客户端初始化失败，LLM 功能将不可用。请检查环境变量配置。")
+        raise Exception("LLM initialization failed")
 
 async def generate_opening_story_llm(session: GameSession) -> tuple[str, list]:
     """使用 LLM 生成开局故事"""
@@ -278,7 +274,6 @@ async def generate_opening_story_llm(session: GameSession) -> tuple[str, list]:
         )
         
         response = await llm_client.chat_completion(
-            model=LLM_MODEL,
             messages=messages
         )
         
@@ -322,7 +317,6 @@ async def process_choice_llm(session: GameSession, choice_index: int) -> tuple[s
         )
         
         response = await llm_client.chat_completion(
-            model=LLM_MODEL,
             messages=messages
         )
         
@@ -378,7 +372,6 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
         )
         
         response = await llm_client.chat_completion(
-            model=LLM_MODEL,
             messages=messages
         )
         

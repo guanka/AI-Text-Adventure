@@ -23,14 +23,3 @@ class LLMFactory:
             return GLMClient()
         else:
             return OpenRouterClient()
-
-    @staticmethod
-    def get_default_model(provider: Optional[str] = None) -> str:
-        provider = (provider or os.getenv("LLM_PROVIDER", "openrouter")).lower()
-
-        if provider == LLMProvider.MINIMAX.value:
-            return os.getenv("MINIMAX_MODEL", "MiniMax-M2.7")
-        elif provider == LLMProvider.GLM.value:
-            return os.getenv("GLM_MODEL", "glm-4")
-        else:
-            return os.getenv("MODEL", "nvidia/nemotron-3-super-120b-a12b:free")
