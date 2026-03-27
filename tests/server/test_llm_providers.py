@@ -26,21 +26,63 @@ def test_llm_factory_create_glm(monkeypatch):
     assert client.__class__.__name__ == "GLMClient"
 
 
-def test_get_default_model_openrouter(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
-    model = LLMFactory.get_default_model()
-    assert "nvidia" in model or model == "nvidia/nemotron-3-super-120b-a12b:free"
+def test_llm_factory_default_provider(monkeypatch):
+    """未设置 LLM_PROVIDER 时默认创建 OpenRouterClient"""
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    client = LLMFactory.create_client()
+    assert client.__class__.__name__ == "OpenRouterClient"
 
 
-def test_get_default_model_minimax(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "minimax")
-    monkeypatch.setenv("MINIMAX_MODEL", "MiniMax-M2.5")
-    model = LLMFactory.get_default_model()
-    assert model == "MiniMax-M2.5"
-
-
-def test_get_default_model_glm(monkeypatch):
+def test_llm_factory_explicit_provider_override(monkeypatch):
+    """传入 provider 参数时优先使用参数值"""
     monkeypatch.setenv("LLM_PROVIDER", "glm")
-    monkeypatch.setenv("GLM_MODEL", "glm-5")
-    model = LLMFactory.get_default_model()
-    assert model == "glm-5"
+    client = LLMFactory.create_client(provider="openrouter")
+    assert client.__class__.__name__ == "OpenRouterClient"
+
+
+class TestClientModels:
+    """验证各 client 内部 model 属性从环境变量读取"""
+
+    def test_openrouter_model_from_env(self, monkeypatch):
+        monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+        monkeypatch.setenv("OPENROUTER_MODEL", "my-test-model")
+        from server.llm.openrouter import OpenRouterClient
+        client = OpenRouterClient()
+        assert client.model == "my-test-model"
+
+    def test_openrouter_model_default(self, monkeypatch):
+        monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+        monkeypatch.delenv("OPENROUTER_MODEL", raising=False)
+        from server.llm.openrouter import OpenRouterClient
+        client = OpenRouterClient()
+        assert client.model == "openrouter-1.0"
+
+    def test_minimax_model_from_env(self, monkeypatch):
+        monkeypatch.setenv("MINIMAX_MODEL", "MiniMax-M2.5")
+        from server.llm.minimax import MinimaxClient
+        client = MinimaxClient()
+        assert client.model == "MiniMax-M2.5"
+
+    def test_minimax_model_default(self, monkeypatch):
+        monkeypatch.delenv("MINIMAX_MODEL", raising=False)
+        from server.llm.minimax import MinimaxClient
+        client = MinimaxClient()
+        assert client.model == "MiniMax-M2.7"
+
+    def test_glm_model_from_env(self, monkeypatch):
+        monkeypatch.setenv("GLM_MODEL", "glm-5")
+        from server.llm.glm import GLMClient
+        client = GLMClient()
+        assert client.model == "glm-5"
+
+    def test_glm_model_default(self, monkeypatch):
+        monkeypatch.delenv("GLM_MODEL", raising=False)
+        from server.llm.glm import GLMClient
+        client = GLMClient()
+        assert client.model == "glm-4"
+
+    def test_client_model_constructor_override(self):
+        """构造函数 model 参数优先于环境变量"""
+        from server.llm.glm import GLMClient
+        client = GLMClient(model="override-model")
+        assert client.model == "override-model"
