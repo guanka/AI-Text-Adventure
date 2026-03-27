@@ -76,16 +76,13 @@ class GameStartRequest(BaseModel):
     username: str
     job: str
 
-class GameChoiceRequest(BaseModel):
-    session_id: str
-    choice_index: int
-
-class GameCommandRequest(BaseModel):
+class GameActionRequest(BaseModel):
     session_id: str
     command: str
 
 class GameResponse(BaseModel):
     session_id: str
     story: str
+    player_action: str = ""
     choices: List[str]
     status: GameStatusPublic

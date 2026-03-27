@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException
 from server.models.game import (
-    GameStartRequest, GameChoiceRequest, GameCommandRequest, GameResponse, Job
+    GameStartRequest, GameActionRequest, GameResponse
 )
 from server.game.state import game_state
 from server.game.persistence import save_manager
@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from server.game.story import (
-    generate_opening_story_llm, process_choice_llm, process_command_llm, initialize_llm
+    generate_opening_story_llm, process_command_llm, initialize_llm
 )
 
 app = FastAPI(title="AI Game API", version="0.1.0")
@@ -21,7 +21,6 @@ def _story_for_display(session: GameSession) -> str:
     if session.history:
         return session.history[-1]
     return ""
-
 
 
 class SaveRequest(BaseModel):
@@ -42,7 +41,6 @@ def root():
 
 @app.get("/api/game/saves", response_model=list)
 def list_saves_route():
-    """List all saved games metadata"""
     return save_manager.list_saves()
 
 @app.get("/api/game/save/{session_id}", response_model=GameResponse)
@@ -55,6 +53,7 @@ def load_save_route(session_id: str):
         session_id=sess.session_id,
         username=sess.username,
         story=_story_for_display(sess),
+        player_action="",
         choices=sess.choices,
         status=sess.status.to_public()
     )
@@ -74,7 +73,6 @@ def explicit_save_route(request: SaveRequest):
     if request.save_name:
         sess.save_name = request.save_name
     path = save_manager.save_session(sess)
-    # Persist current state
     game_state.update_session(sess)
     return {"path": path, "session_id": sess.session_id, "save_time": sess.save_time, "save_name": sess.save_name}
 
@@ -90,46 +88,29 @@ async def start_game(request: GameStartRequest):
     return GameResponse(
         session_id=session.session_id,
         story=story,
+        player_action="",
         choices=choices,
         status=session.status.to_public()
     )
 
-@app.post("/api/game/choice", response_model=GameResponse)
-async def make_choice(request: GameChoiceRequest):
+@app.post("/api/game/action", response_model=GameResponse)
+async def game_action(request: GameActionRequest):
     session = game_state.get_session(request.session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    
-    story, choices = await process_choice_llm(session, request.choice_index)
-    session.current_story = story
-    session.history.append(story)
-    session.choices = choices
-    game_state.update_session(session)
-    username_in_response = getattr(session, "username", getattr(request, "username", None))
-    return GameResponse(
-        session_id=session.session_id,
-        username=username_in_response,
-        story=_story_for_display(session),
-        choices=choices,
-        status=session.status.to_public()
-    )
 
-@app.post("/api/game/command", response_model=GameResponse)
-async def send_command(request: GameCommandRequest):
-    session = game_state.get_session(request.session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-    
     story, choices = await process_command_llm(session, request.command)
+
     session.current_story = story
     session.history.append(story)
     session.choices = choices
     game_state.update_session(session)
-    username_in_response = getattr(session, "username", getattr(request, "username", None))
+
     return GameResponse(
         session_id=session.session_id,
-        username=username_in_response,
+        username=session.username,
         story=_story_for_display(session),
+        player_action=request.command,
         choices=choices,
         status=session.status.to_public()
     )
@@ -139,11 +120,11 @@ def get_status(session_id: str):
     session = game_state.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    username_in_response = getattr(session, "username", None)
     return GameResponse(
         session_id=session.session_id,
-        username=username_in_response,
+        username=session.username,
         story=_story_for_display(session),
+        player_action="",
         choices=session.choices,
         status=session.status.to_public()
     )

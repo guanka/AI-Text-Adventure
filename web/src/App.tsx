@@ -8,7 +8,7 @@ import { useGameStore } from './stores/gameStore'
 import { GameResponse } from './api/gameApi'
 
 function App() {
-  const { gameState, startGame, makeChoice, sendCommand, isLoading } = useGameStore()
+  const { gameState, startGame, sendAction, isLoading } = useGameStore()
   const [showSessions, setShowSessions] = useState(false)
   
   if (showSessions) {
@@ -31,11 +31,10 @@ function App() {
     <div className="game-container">
       <StatusBar status={gameState.status} />
       <div className="game-main">
-        <StoryPanel story={gameState.story} />
+        <StoryPanel story={gameState.story} playerAction={gameState.player_action} />
         <ChoicePanel 
           choices={gameState.choices} 
-          onChoice={makeChoice}
-          onCommand={sendCommand}
+          onAction={sendAction}
           isLoading={isLoading}
         />
       </div>

@@ -10,6 +10,7 @@ export interface GameStatus {
 export interface GameResponse {
   session_id: string
   story: string
+  player_action: string
   choices: string[]
   status: GameStatus
 }
@@ -23,26 +24,18 @@ export async function startGame(username: string, job: string): Promise<GameResp
   if (!res.ok) {
     throw new Error(`HTTP error! status: ${res.status}`)
   }
-  const data = await res.json()
-  console.log('API response:', data)
-  return data
-}
-
-export async function makeChoice(sessionId: string, choiceIndex: number): Promise<GameResponse> {
-  const res = await fetch(`${API_BASE}/api/game/choice`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ session_id: sessionId, choice_index: choiceIndex })
-  })
   return res.json()
 }
 
-export async function sendCommand(sessionId: string, command: string): Promise<GameResponse> {
-  const res = await fetch(`${API_BASE}/api/game/command`, {
+export async function sendAction(sessionId: string, command: string): Promise<GameResponse> {
+  const res = await fetch(`${API_BASE}/api/game/action`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ session_id: sessionId, command })
   })
+  if (!res.ok) {
+    throw new Error(`HTTP error! status: ${res.status}`)
+  }
   return res.json()
 }
 

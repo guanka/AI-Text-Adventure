@@ -2,19 +2,18 @@ import { useState } from 'react'
 
 interface Props {
   choices: string[]
-  onChoice: (index: number) => void
-  onCommand: (command: string) => void
+  onAction: (command: string) => void
   isLoading?: boolean
 }
 
-export default function ChoicePanel({ choices, onChoice, onCommand, isLoading }: Props) {
+export default function ChoicePanel({ choices, onAction, isLoading }: Props) {
   const [showInput, setShowInput] = useState(false)
   const [command, setCommand] = useState('')
 
   const handleSend = () => {
     const trimmed = command.trim()
     if (!trimmed) return
-    onCommand(trimmed)
+    onAction(trimmed)
     setCommand('')
     setShowInput(false)
   }
@@ -51,7 +50,7 @@ export default function ChoicePanel({ choices, onChoice, onCommand, isLoading }:
         {choices.map((choice, i) => (
           <button
             key={i}
-            onClick={() => onChoice(i)}
+            onClick={() => onAction(choice)}
             className="choice-btn"
             disabled={isLoading}
           >

@@ -85,6 +85,12 @@ html, body, #root {
   min-height: 0;
 }
 
+.player-action {
+  color: var(--primary);
+  font-weight: bold;
+  margin: 0 0 1rem 0;
+}
+
 .choice-panel {
   flex-shrink: 0;
   width: 100%;
