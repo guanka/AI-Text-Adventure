@@ -1,0 +1,284 @@
+@import "@picocss/pico/css/pico.min.css";
+
+:root {
+  --primary: #92400e;
+  --primary-hover: #78350f;
+  --bg: #f5e6c8;
+  --bg-dark: #dcc89c;
+  --text: #451a03;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+.game-container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+}
+
+.status-bar {
+  background: var(--primary);
+  color: #fef3c7;
+  padding: 0.5rem;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  flex-shrink: 0;
+}
+
+.status-bar article {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hp-bar {
+  width: 20%;
+  max-width: 6rem;
+  height: 0.5rem;
+  background: #78350f;
+  border-radius: 0.25rem;
+  overflow: hidden;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.hp-fill {
+  height: 100%;
+  background: #22c55e;
+  transition: width 0.3s;
+}
+
+.game-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 2%;
+  gap: 2%;
+  overflow: hidden;
+}
+
+.story-panel {
+  flex: 1;
+  background: #fef3c7;
+  border: 0.15rem solid var(--primary);
+  border-radius: 2%;
+  padding: 3%;
+  overflow-y: auto;
+  font-family: serif;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  min-height: 0;
+}
+
+.choice-panel {
+  flex-shrink: 0;
+  width: 100%;
+}
+
+.choice-panel h3 {
+  margin: 0 0 2% 0;
+  font-size: 1rem;
+  color: var(--primary);
+}
+
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2%;
+}
+
+.choice-btn {
+  display: block;
+  width: 100%;
+  padding: 3%;
+  background: #fef3c7;
+  border: 0.1rem solid var(--primary);
+  border-radius: 2%;
+  text-align: left;
+  cursor: pointer;
+  font-family: serif;
+  color: var(--text);
+  transition: background 0.2s;
+}
+
+.choice-btn:hover {
+  background: #fde68a;
+}
+
+.start-screen {
+  height: 100vh;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.start-card {
+  width: 100%;
+  background: #fef3c7;
+  border: none;
+  border-left: 0.15rem solid var(--primary);
+  border-right: 0.15rem solid var(--primary);
+  padding: 4%;
+  display: flex;
+  flex-direction: column;
+  gap: 4%;
+  overflow-y: auto;
+}
+
+.start-card h1 {
+  text-align: center;
+  color: var(--primary);
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.start-card > p {
+  text-align: center;
+  color: #92400e;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.start-card article {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.start-card label {
+  display: block;
+  margin-bottom: 2%;
+  font-size: 0.875rem;
+}
+
+.start-card input[type="text"] {
+  width: 100%;
+  padding: 3%;
+  margin-top: 2%;
+}
+
+.job-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2%;
+}
+
+.job-btn {
+  padding: 3%;
+  border: 0.1rem solid #d97706;
+  border-radius: 2%;
+  background: #fef3c7;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s;
+}
+
+.job-btn:hover {
+  background: #fde68a;
+}
+
+.job-btn.selected {
+  border-color: var(--primary);
+  background: #fde68a;
+}
+
+.job-btn strong {
+  display: block;
+  color: var(--primary);
+  font-size: 0.875rem;
+}
+
+.job-btn small {
+  color: #92400e;
+  font-size: 0.7rem;
+}
+
+.start-btn {
+  width: 100%;
+  padding: 4%;
+  background: var(--primary);
+  color: #fef3c7;
+  border: none;
+  border-radius: 2%;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.start-btn:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.start-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sessions-btn {
+  width: 100%;
+  padding: 3%;
+  margin-top: 2%;
+  background: transparent;
+  color: var(--primary);
+  border: 0.1rem solid var(--primary);
+  border-radius: 2%;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.sessions-btn:hover {
+  background: #fef3c7;
+  border-color: var(--primary-hover);
+}
+
+@media (min-width: 48rem) {
+  .game-main {
+    flex-direction: row;
+    padding: 1%;
+    gap: 1%;
+  }
+
+  .story-panel {
+    flex: 2;
+  }
+
+  .choice-panel {
+    flex: 1;
+    max-width: 30%;
+  }
+
+  .choice-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .start-card {
+    width: 100%;
+    max-width: 40%;
+    margin: auto;
+    border: 0.15rem solid var(--primary);
+    border-radius: 3%;
+    min-height: auto;
+    height: auto;
+  }
+
+  .start-card h1 {
+    font-size: 2rem;
+  }
+}
