@@ -61,6 +61,8 @@ class GameSession(BaseModel):
     job: Job
     status: GameStatus
     current_story: str = ""
+    # 故事历史记录，每次行动追加
+    history: List[str] = []
     choices: List[str] = []
     inventory: List[str] = []
     clue_count: int = 0

@@ -15,6 +15,14 @@ from server.game.story import (
 app = FastAPI(title="AI Game API", version="0.1.0")
 
 
+def _story_for_display(session: GameSession) -> str:
+    if session.current_story:
+        return session.current_story
+    if session.history:
+        return session.history[-1]
+    return ""
+
+
 
 class SaveRequest(BaseModel):
     session_id: str
@@ -37,15 +45,19 @@ def list_saves_route():
     """List all saved games metadata"""
     return save_manager.list_saves()
 
-@app.get("/api/game/save/{session_id}", response_model=GameSession)
+@app.get("/api/game/save/{session_id}", response_model=GameResponse)
 def load_save_route(session_id: str):
-    """Load a saved session and push it into in-memory state"""
     sess = save_manager.load_session(session_id)
     if sess is None:
         raise HTTPException(status_code=404, detail="Save not found")
-    # Update in-memory state so subsequent API calls can continue from here
     game_state.update_session(sess)
-    return sess
+    return GameResponse(
+        session_id=sess.session_id,
+        username=sess.username,
+        story=_story_for_display(sess),
+        choices=sess.choices,
+        status=sess.status.to_public()
+    )
 
 @app.delete("/api/game/save/{session_id}")
 def delete_save_route(session_id: str):
@@ -72,6 +84,7 @@ async def start_game(request: GameStartRequest):
     session = game_state.create_session(request.username, job)
     story, choices = await generate_opening_story_llm(session)
     session.current_story = story
+    session.history = [story]
     session.choices = choices
     game_state.update_session(session)
     return GameResponse(
@@ -89,13 +102,14 @@ async def make_choice(request: GameChoiceRequest):
     
     story, choices = await process_choice_llm(session, request.choice_index)
     session.current_story = story
+    session.history.append(story)
     session.choices = choices
     game_state.update_session(session)
     username_in_response = getattr(session, "username", getattr(request, "username", None))
     return GameResponse(
         session_id=session.session_id,
         username=username_in_response,
-        story=story,
+        story=_story_for_display(session),
         choices=choices,
         status=session.status.to_public()
     )
@@ -108,13 +122,14 @@ async def send_command(request: GameCommandRequest):
     
     story, choices = await process_command_llm(session, request.command)
     session.current_story = story
+    session.history.append(story)
     session.choices = choices
     game_state.update_session(session)
     username_in_response = getattr(session, "username", getattr(request, "username", None))
     return GameResponse(
         session_id=session.session_id,
         username=username_in_response,
-        story=story,
+        story=_story_for_display(session),
         choices=choices,
         status=session.status.to_public()
     )
@@ -128,7 +143,7 @@ def get_status(session_id: str):
     return GameResponse(
         session_id=session.session_id,
         username=username_in_response,
-        story=session.current_story,
+        story=_story_for_display(session),
         choices=session.choices,
         status=session.status.to_public()
     )
