@@ -3,13 +3,13 @@ import os
 from server.models.game import GameSession, GameStatus, Job, GameStatusPublic
 from server.llm.prompts import build_game_prompt, build_choice_prompt, build_command_prompt
 from server.game.sanity import SANITY_TRIGGERS, apply_sanity_damage, generate_sanity_event
-from server.llm import OpenRouterClient
-from server.llm.prompts import build_game_prompt, build_choice_prompt, build_command_prompt
+from server.llm import LLMFactory, LLMProvider
 
 # LLM 配置
 llm_client = None
-LLM_MODEL = os.getenv("MODEL", "nvidia/nemotron-3-super-120b-a12b:free")
-
+ 
+ 
+LLM_MODEL = LLMFactory.get_default_model()
 # 开局故事节点
 OPENING_SCENE = """你醒来时发现自己身处一个陌生的村庄。
 
@@ -251,10 +251,16 @@ def _process_command_simple(session: GameSession, command: str) -> tuple[str, li
     else:
         return f"你执行了命令：{command}", []
 
-def initialize_llm(api_key: str):
+def initialize_llm(api_key: str = None):
     """初始化 LLM 客户端"""
     global llm_client
-    llm_client = OpenRouterClient(api_key=api_key)
+    provider = os.getenv("LLM_PROVIDER", "openrouter").lower()
+    if provider == LLMProvider.MINIMAX.value:
+        from server.llm import MinimaxClient
+        llm_client = MinimaxClient(api_key=api_key)
+    else:
+        from server.llm import OpenRouterClient
+        llm_client = OpenRouterClient(api_key=api_key)
 
 async def generate_opening_story_llm(session: GameSession) -> tuple[str, list]:
     """使用 LLM 生成开局故事"""
