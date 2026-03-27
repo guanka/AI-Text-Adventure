@@ -28,6 +28,22 @@ export default function ChoicePanel({ choices, onChoice, onCommand, isLoading }:
 
   if (choices.length === 0 && !showInput) return null
 
+  if (isLoading) {
+    return (
+      <div className="choice-panel">
+        <h3>你的选择：</h3>
+        <div className="loading-indicator">
+          <span className="loading-dots">
+            <span></span>
+            <span></span>
+            <span></span>
+          </span>
+          <span className="loading-text">正在行动...</span>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="choice-panel">
       <h3>你的选择：</h3>
