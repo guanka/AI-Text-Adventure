@@ -2,21 +2,40 @@ import json
 import os
 import re
 from server.models.game import GameSession, GameStatus, Job, GameStatusPublic
-from server.llm.prompts import build_game_prompt, build_choice_prompt, build_command_prompt
+from server.llm.prompts import build_game_prompt, build_action_prompt
 from server.game.sanity import SANITY_TRIGGERS, apply_sanity_damage, generate_sanity_event
+from server.game.memory import MemoryManager
+from server.game.knowledge import get_knowledge_base
 from server.llm import LLMFactory, LLMProvider
 
 # LLM 配置
 llm_client = None
 
 def _extract_json(text: str) -> str:
-    """Extract JSON from markdown code block wrapping."""
     text = text.strip()
-    pattern = r"^```(?:json)?\s*\n?(.*?)\n?\s*```"
+    pattern = r"^.*```(?:json)?\s*\n?(.*?)\n?\s*```"
     match = re.match(pattern, text, re.DOTALL)
     if match:
         return match.group(1).strip()
     return text
+
+def _parse_llm_response(content: str) -> tuple[str, list]:
+    try:
+        data = json.loads(_extract_json(content))
+        story = data.get("story", content)
+        choices = data.get("choices", [])
+        if isinstance(story, str):
+            try:
+                nested = json.loads(story)
+                story = nested.get("story", story)
+                choices = nested.get("choices", choices)
+            except json.JSONDecodeError:
+                pass
+        if not choices:
+            choices = ["继续"]
+        return story, choices
+    except json.JSONDecodeError:
+        return content, ["继续"]
  
  
 # 开局故事节点
@@ -284,104 +303,57 @@ async def generate_opening_story_llm(session: GameSession) -> tuple[str, list]:
     )
     
     content = response["choices"][0]["message"]["content"]
-    
-    try:
-        data = json.loads(_extract_json(content))
-        story = data.get("story", content)
-        choices = data.get("choices", ["继续"])
-        # 检查 story 是否是嵌套的 JSON 字符串，需要二次解析
-        if isinstance(story, str):
-            try:
-                nested = json.loads(story)
-                story = nested.get("story", story)
-                choices = nested.get("choices", choices)
-            except json.JSONDecodeError:
-                pass
-        return story, choices
-    except json.JSONDecodeError:
-        return content, ["继续"]
+    return _parse_llm_response(content)
 
-async def process_choice_llm(session: GameSession, choice_index: int) -> tuple[str, list]:
-    """使用 LLM 处理选择"""
-    global llm_client
-
-    messages = build_choice_prompt(
-        context=session.current_story,
-        choice_index=choice_index,
-        job=session.job.value
-    )
-    
-    response = await llm_client.chat_completion(
-        messages=messages
-    )
-    
-    content = response["choices"][0]["message"]["content"]
-    
-    try:
-        data = json.loads(_extract_json(content))
-        story = data.get("story", content)
-        choices = data.get("choices", ["继续"])
-        if isinstance(story, str):
-            try:
-                nested = json.loads(story)
-                story = nested.get("story", story)
-                choices = nested.get("choices", choices)
-            except json.JSONDecodeError:
-                pass
-        status_update = data.get("status_update", {})
-        if "hp_change" in status_update:
-            session.status.hp += status_update["hp_change"]
-        if "sanity_change" in status_update:
-            sanity_change = int(status_update["sanity_change"])
-            sanity_trigger = status_update.get("sanity_trigger")
-            if sanity_trigger:
-                from server.game.sanity import apply_sanity_damage
-                narrative, _ = apply_sanity_damage(session, abs(sanity_change), sanity_trigger)
-                if narrative:
-                    story = f"{story}\n\n{narrative}"
-            else:
-                session.status.sanity = max(0, int(getattr(session.status, 'sanity', 100)) + int(sanity_change))
-        return story, choices
-    except json.JSONDecodeError:
-        return content, ["继续"]
+memory_manager = MemoryManager()
 
 async def process_command_llm(session: GameSession, command: str) -> tuple[str, list]:
-    """使用 LLM 处理命令"""
     global llm_client
 
-    messages = build_command_prompt(
-        context=session.current_story,
+    long_memory_text = memory_manager.format_long_memory(session)
+    scene_memory_text = memory_manager.format_scene_memory(session)
+
+    rag_results = get_knowledge_base().retrieve(command, top_k=3)
+    rag_context = "\n".join(f"- [{r['id']}] {r['text']}" for r in rag_results) if rag_results else ""
+
+    messages = build_action_prompt(
+        job=session.job.value,
+        status=session.status.model_dump(),
+        long_memory_text=long_memory_text,
+        scene_memory_text=scene_memory_text,
+        rag_context=rag_context,
+        immediate_messages=session.memory_immediate[-6:] if session.memory_immediate else [],
         command=command,
-        job=session.job.value
     )
-    
-    response = await llm_client.chat_completion(
-        messages=messages
-    )
-    
+
+    response = await llm_client.chat_completion(messages=messages)
     content = response["choices"][0]["message"]["content"]
-    
-    try:
-        data = json.loads(_extract_json(content))
-        story = data.get("story", content)
-        choices = data.get("choices", [])
-        if isinstance(story, str):
-            try:
-                nested = json.loads(story)
-                story = nested.get("story", story)
-                choices = nested.get("choices", choices)
-            except json.JSONDecodeError:
-                pass
-        return story, choices
-    except json.JSONDecodeError:
-        return content, []
+
+    story, choices = _parse_llm_response(content)
+
+    if not choices:
+        retry_messages = messages + [
+            {"role": "assistant", "content": content},
+            {"role": "user", "content": "请严格按照JSON格式返回，必须包含choices字段。"},
+        ]
+        try:
+            response = await llm_client.chat_completion(messages=retry_messages)
+            retry_content = response["choices"][0]["message"]["content"]
+            story, choices = _parse_llm_response(retry_content)
+        except Exception:
+            choices = ["继续"]
+
+    memory_manager.add_turn(session, command, story)
+    memory_manager.compress_if_needed(session)
+
+    return story, choices
 
 __all__ = [
     "generate_opening_story_llm",
-    "process_choice_llm",
     "process_command_llm",
     "initialize_llm",
     "_generate_opening_simple",
     "_process_choice_simple",
     "_process_command_simple",
+    "memory_manager",
 ]

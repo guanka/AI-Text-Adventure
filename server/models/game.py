@@ -55,22 +55,37 @@ class GameStatusPublic(BaseModel):
     job: str
     exp: int
 
+class Relationship(BaseModel):
+    name: str
+    relation: str = "unknown"
+    note: str = ""
+
+class MajorEvent(BaseModel):
+    event: str
+    turn: int = 0
+
+class MemoryLong(BaseModel):
+    relationships: List[Relationship] = []
+    major_events: List[MajorEvent] = []
+    world_facts: List[str] = []
+
 class GameSession(BaseModel):
     session_id: str
     username: str
     job: Job
     status: GameStatus
     current_story: str = ""
-    # 故事历史记录，每次行动追加
     history: List[str] = []
     choices: List[str] = []
     inventory: List[str] = []
     clue_count: int = 0
-    # 当前章节节点标识（用于章节式剧情导航）。允许为空，表示尚未进入章节叙事分支
     current_node_id: Optional[str] = None
-    # 保存相关元数据
     save_time: Optional[str] = None
     save_name: Optional[str] = None
+    turn_count: int = 0
+    memory_immediate: List[dict] = []
+    memory_scene: str = ""
+    memory_long: MemoryLong = Field(default_factory=MemoryLong)
 
 class GameStartRequest(BaseModel):
     username: str

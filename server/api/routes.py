@@ -102,7 +102,6 @@ async def game_action(request: GameActionRequest):
     story, choices = await process_command_llm(session, request.command)
 
     session.current_story = story
-    session.history.append(story)
     session.choices = choices
     game_state.update_session(session)
 

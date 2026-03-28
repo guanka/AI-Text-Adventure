@@ -4,8 +4,7 @@ from .glm import GLMClient
 from .provider import LLMProvider, LLMFactory
 from .prompts import (
     build_game_prompt,
-    build_choice_prompt,
-    build_command_prompt
+    build_action_prompt
 )
 
 __all__ = [
@@ -15,6 +14,5 @@ __all__ = [
     "LLMProvider",
     "LLMFactory",
     "build_game_prompt",
-    "build_choice_prompt",
-    "build_command_prompt",
+    "build_action_prompt",
 ]

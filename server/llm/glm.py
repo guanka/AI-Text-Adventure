@@ -19,7 +19,7 @@ class GLMClient:
     async def chat_completion(
         self,
         messages: list[dict],
-        temperature: float = 0.7,
+        temperature: float = 0.3,
         max_tokens: int = 500,
         stream: bool = False
     ) -> dict:
