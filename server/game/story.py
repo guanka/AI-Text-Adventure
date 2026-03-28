@@ -11,19 +11,23 @@ from server.llm import LLMFactory, LLMProvider
 # LLM 配置
 llm_client = None
 
-def _extract_json(text: str) -> str:
+def _extract_json(text: str) -> tuple[str, str]:
     text = text.strip()
-    pattern = r"^.*```(?:json)?\s*\n?(.*?)\n?\s*```"
-    match = re.match(pattern, text, re.DOTALL)
+    pattern = r"```(?:json)?\s*\n?(.*?)\n?\s*```"
+    match = re.search(pattern, text, re.DOTALL)
     if match:
-        return match.group(1).strip()
-    return text
+        prefix = text[:match.start()].strip()
+        return match.group(1).strip(), prefix
+    return text, ""
 
 def _parse_llm_response(content: str) -> tuple[str, list]:
     try:
-        data = json.loads(_extract_json(content))
-        story = data.get("story", content)
+        json_str, narrative_prefix = _extract_json(content)
+        data = json.loads(json_str)
+        story = data.get("story", "")
         choices = data.get("choices", [])
+        if narrative_prefix:
+            story = narrative_prefix + "\n\n" + story if story else narrative_prefix
         if isinstance(story, str):
             try:
                 nested = json.loads(story)
