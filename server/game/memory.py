@@ -1,10 +1,25 @@
-from typing import List
+import json
+from typing import List, Optional
 
 from server.models.game import GameSession, MajorEvent, MemoryLong, Relationship
+
+COMPRESS_PROMPT = """你是一个游戏记忆压缩助手。将以下对话压缩为一句话摘要（50字以内），保留关键情节、地点和决策。
+只输出摘要文本，不要输出其他内容。
+
+对话：
+玩家：{user_msg}
+叙事：{assistant_msg}"""
 
 
 class MemoryManager:
     MAX_IMMEDIATE_MESSAGES = 6
+    MAX_SCENE_LENGTH = 500
+
+    def __init__(self, llm_client=None):
+        self._llm_client = llm_client
+
+    def set_llm_client(self, llm_client):
+        self._llm_client = llm_client
 
     def add_turn(self, session: GameSession, command: str, story: str) -> None:
         session.turn_count += 1
@@ -12,20 +27,47 @@ class MemoryManager:
         session.memory_immediate.append({"role": "assistant", "content": story})
         session.history.append(story)
 
-    def compress_if_needed(self, session: GameSession) -> None:
+    async def compress_if_needed(self, session: GameSession) -> None:
         while len(session.memory_immediate) > self.MAX_IMMEDIATE_MESSAGES:
             if len(session.memory_immediate) < 2:
                 break
             user_msg = session.memory_immediate.pop(0).get("content", "")
             assistant_msg = session.memory_immediate.pop(0).get("content", "")
-            turn_num = session.turn_count
-            summary = f"第{turn_num}轮：{user_msg[:20]}... → {assistant_msg[:30]}..."
+
+            summary = await self._summarize_turn(user_msg, assistant_msg)
+            if not summary:
+                user_brief = user_msg[:50].replace("\n", " ")
+                assistant_brief = assistant_msg[:100].replace("\n", " ")
+                summary = f"玩家{user_brief}，结果{assistant_brief}"
+
             if session.memory_scene:
                 session.memory_scene = session.memory_scene + "\n" + summary
             else:
                 session.memory_scene = summary
-            if len(session.memory_scene) > 200:
-                session.memory_scene = session.memory_scene[-200:]
+
+            while len(session.memory_scene) > self.MAX_SCENE_LENGTH:
+                first_newline = session.memory_scene.find("\n")
+                if first_newline > 0:
+                    session.memory_scene = session.memory_scene[first_newline + 1:]
+                else:
+                    session.memory_scene = session.memory_scene[-self.MAX_SCENE_LENGTH:]
+                    break
+
+    async def _summarize_turn(self, user_msg: str, assistant_msg: str) -> Optional[str]:
+        if not self._llm_client:
+            return None
+        try:
+            prompt = COMPRESS_PROMPT.format(user_msg=user_msg, assistant_msg=assistant_msg)
+            messages = [{"role": "user", "content": prompt}]
+            response = await self._llm_client.chat_completion(
+                messages=messages, max_tokens=100, temperature=0.3
+            )
+            content = response["choices"][0]["message"]["content"].strip()
+            if len(content) > 100:
+                content = content[:100]
+            return content
+        except Exception:
+            return None
 
     def update_scene(self, session: GameSession, new_scene: str) -> None:
         old_scene = session.memory_scene

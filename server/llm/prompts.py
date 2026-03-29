@@ -1,5 +1,30 @@
 from typing import Dict, List
 
+
+
+
+
+CHAPTER_OUTLINE_PROMPT = """你是魔法克苏鲁风格文字冒险游戏的剧情设计师。
+请为以下章节设计故事梗概（500字以内），包含：
+1. 主要场景和地点
+2. 核心冲突或悬念
+3. 关键NPC或势力
+4. 玩家需要面对的关键选择或挑战
+5. 章节结束的标志
+
+只输出故事梗概文本，不要输出其他内容。
+"""
+
+def build_game_outline(
+    chatper_name: str,
+    chapter_desc: str,
+) -> List[Dict]:
+    return [
+        {"role": "user", "content": f"{CHAPTER_OUTLINE_PROMPT} 章节名称：{chatper_name} 描述 {chapter_desc}"}
+    ]
+
+
+
 SYSTEM_PROMPT = """
 你是魔法克苏鲁风格文字冒险游戏的JSON生成器。必须严格遵守以下规则:
 
@@ -11,28 +36,18 @@ SYSTEM_PROMPT = """
   "choices": ["选项1", "选项2", "选项3"],
   "status_update": {
     "hp_change": 10,
-    "sanity_change": -1,
-    "sanity_effect": "轻微幻觉",
-    "sanity_traits": ["PARANOIA"]
+    "sanity_change": -1
   }
 }
 """
 
-def build_game_prompt(
-    context: str,
-    player_action: str,
-    current_status: Dict,
-    job: str
-) -> List[Dict]:
-    return [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "system", "content": f"玩家职业：{job}\n当前状态：HP {current_status.get('hp', 100)}/{current_status.get('max_hp', 100)}"},
-        {"role": "user", "content": f"前情：{context}\n玩家行动：{player_action}"}
-    ]
+
+
 
 def build_action_prompt(
     job: str,
     status: dict,
+    chapter_outline: str,
     long_memory_text: str,
     scene_memory_text: str,
     rag_context: str,
@@ -41,7 +56,10 @@ def build_action_prompt(
 ) -> List[Dict]:
     messages = []
     messages.append({"role": "system", "content": SYSTEM_PROMPT})
-    messages.append({"role": "system", "content": f"玩家职业：{job}\n当前状态：HP {status.get('hp', 100)}/{status.get('max_hp', 100)}"})
+    messages.append({"role": "system", "content": f"玩家职业：{job} 当前状态：  {status.get('sanity_effect')} HP {status.get('hp', 100)}/{status.get('max_hp', 100)}, san {status.get('sanity', 100)}/{status.get('max_sanity', 100)}, 通关进度 n {status.get('chapter_round', 0)}/{status.get('chapter_round_max', 40)}"}),
+
+    if chapter_outline:
+        messages.append({"role": "system", "content": f"当前章节剧情大纲：\n{chapter_outline}"})
 
     if long_memory_text:
         messages.append({"role": "system", "content": long_memory_text})

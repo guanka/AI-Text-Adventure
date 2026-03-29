@@ -2,7 +2,7 @@ import json
 import os
 import re
 from server.models.game import GameSession, GameStatus, Job, GameStatusPublic
-from server.llm.prompts import build_game_prompt, build_action_prompt
+from server.llm.prompts import build_game_outline, build_action_prompt, CHAPTER_OUTLINE_PROMPT
 from server.game.sanity import SANITY_TRIGGERS, apply_sanity_damage, generate_sanity_event
 from server.game.memory import MemoryManager
 from server.game.knowledge import get_knowledge_base
@@ -10,6 +10,7 @@ from server.llm import LLMFactory, LLMProvider
 
 # LLM 配置
 llm_client = None
+memory_manager = MemoryManager()
 
 def _extract_json(text: str) -> tuple[str, str]:
     text = text.strip()
@@ -20,7 +21,16 @@ def _extract_json(text: str) -> tuple[str, str]:
         return match.group(1).strip(), prefix
     return text, ""
 
+'''
+ TODO 处理其他部分的信息，已作用到角色上，
+  "status_update": {
+    "hp_change": 10,
+    "sanity_change": -1
+  }
+  '''
+
 def _parse_llm_response(content: str) -> tuple[str, list]:
+    nested = {}
     try:
         json_str, narrative_prefix = _extract_json(content)
         data = json.loads(json_str)
@@ -33,13 +43,15 @@ def _parse_llm_response(content: str) -> tuple[str, list]:
                 nested = json.loads(story)
                 story = nested.get("story", story)
                 choices = nested.get("choices", choices)
+                # hp_change = nested.get("hp_change", 0)
+                # sanity_change = nested.get("sanity_change", 0)
             except json.JSONDecodeError:
                 pass
         if not choices:
             choices = ["继续"]
-        return story, choices
+        return story, choices, nested
     except json.JSONDecodeError:
-        return content, ["继续"]
+        return content, ["继续"], nested
  
  
 # 开局故事节点
@@ -61,8 +73,9 @@ OPENING_CHOICES = [
 
 # 第一章：血月之巢 - 章节节点（简单的可扩展故事树）
 # 每个节点包含：title, description, choices, next_nodes, effects
-CHAPTER_1_NODES = {
-    "start": {
+CHAPTER_1_NODES = [
+    {
+        "name":"start",
         "title": "血月之夜的初探",
         "description": "夜幕降临，荆州边境的偏远村庄在血月的映照下显得格外诡异。你站在村口，耳畔似乎有低语传来。",
         "choices": [
@@ -77,7 +90,8 @@ CHAPTER_1_NODES = {
             {"hp_change": -3, "mp_change": -1, "items": [], "clues": ["夜巡痕迹"]},
         ],
     },
-    "village_testimonies": {
+    {
+        "name": "village_testimonies",
         "title": "村民的证词与传说",
         "description": "村民口中的故事交错着恐惧与传说，似乎指向地下墓穴的入口。",
         "choices": [
@@ -90,7 +104,8 @@ CHAPTER_1_NODES = {
             {"hp_change": -1, "mp_change": 0, "items": [], "clues": ["墓穴入口传说"]},
         ],
     },
-    "investigate_site": {
+    {
+        "name":"investigate_site",
         "title": "现场调查：血迹与符号",
         "description": "地上留有尚未干透的血迹，墙壁刻有古老符文。",
         "choices": [
@@ -103,7 +118,8 @@ CHAPTER_1_NODES = {
             {"hp_change": -3, "mp_change": 0, "items": [], "clues": ["墓穴口铭文"]},
         ],
     },
-    "night_patrol": {
+    {
+        "name":"night_patrol",
         "title": "夜巡中的遭遇",
         "description": "夜色如墨，远处传来低沉的呢喃，仿佛在召唤你。",
         "choices": [
@@ -116,7 +132,8 @@ CHAPTER_1_NODES = {
             {"hp_change": 0, "mp_change": 0, "items": [], "clues": ["夜空暂时安静"]},
         ],
     },
-    "entrance_tomb": {
+    {
+        "name":"entrance_tomb",
         "title": "地下墓穴入口",
         "description": "墓穴入口隐藏在树根之下，铁门锈迹斑斑。",
         "choices": [
@@ -129,7 +146,8 @@ CHAPTER_1_NODES = {
             {"hp_change": -1, "mp_change": 0, "items": [], "clues": ["入口的传说"]},
         ],
     },
-    "deep_tomb": {
+    {
+        "name":"deep_tomb",
         "title": "血月之巢深处",
         "description": "墓穴深处传来低语，气息冰冷而古老。",
         "choices": [
@@ -142,7 +160,8 @@ CHAPTER_1_NODES = {
             {"hp_change": -2, "mp_change": -1, "items": [], "clues": ["出口路径"]},
         ],
     },
-    "chapter_end": {
+    {
+        "name":"chapter_end",
         "title": "第一章完",
         "description": "你走到血月之巢的尽头，真相在你心中渐渐成形。吸血鬼伯爵只是旧日存在的眷属，而那沉睡的存在正在苏醒...",
         "choices": ["重新开始", "继续探索"],
@@ -152,7 +171,7 @@ CHAPTER_1_NODES = {
             {"hp_change": 0, "mp_change": 0, "items": [], "clues": []},
         ],
     },
-}
+]
 
 # 职业开场介绍映射（使用职业值作为键）
 JOB_INTROS = {
@@ -165,18 +184,18 @@ JOB_INTROS = {
     Job.NECROMANCER.value: "你是一名亡灵法师，掌控死亡的力量",
     Job.SHADOW_HUNTER.value: "你是一名暗影猎人，善于潜行与伏击",
 }
+# unused
 
 def _generate_opening_simple(session: GameSession) -> tuple[str, list]:
     job_intro = JOB_INTROS.get(session.job.value, "你是一名冒险者。")
     story = f"{job_intro}\n\n{OPENING_SCENE}"
-    session.current_node_id = "start"
     return story, OPENING_CHOICES
-
-def _get_chapter1_node(node_id: str) -> tuple[str, str, list, list[dict]]:
+# unused
+def _get_chapter1_node(idx: int) -> tuple[str, str, list, list[dict]]:
     """获取章节1节点的标题、文本、选项和对应的效果列表。
     返回值：title, story_text, choices, effects_list
     """
-    node = CHAPTER_1_NODES.get(node_id)
+    node = CHAPTER_1_NODES[idx]
     if not node:
         return "", "", [], []
     title = node.get("title", "")
@@ -184,7 +203,7 @@ def _get_chapter1_node(node_id: str) -> tuple[str, str, list, list[dict]]:
     choices = node.get("choices", [])
     effects = node.get("effects", [])
     return title, story_text, choices, effects
-
+# unused
 def _apply_effects(session: GameSession, effects: list):
     """应用当前选择/事件带来的效果到会话状态。
     包含 HP/MP 改变、物品获取、线索记录等。
@@ -207,16 +226,17 @@ def _apply_effects(session: GameSession, effects: list):
             session.clue_count += len(clues)
             session.current_story += ("\n线索：" + "、".join(clues))
 
+# unused
 def _process_choice_simple(session: GameSession, choice_index: int) -> tuple[str, list]:
     # 使用 Chapter 1 的节点驱动故事进展
-    current_node_id = session.current_node_id or "start"
-    node = CHAPTER_1_NODES.get(current_node_id)
+    current_node_idx = session.current_node_idx or 0
+    node = CHAPTER_1_NODES[current_node_idx]
     if not node:
         return "你迷路在时间的缝隙中。", ["继续"]
 
     choices = node.get("choices", [])
     if choice_index < 0 or choice_index >= len(choices):
-        return f"你犹豫了一下，无法选择。当前节点：{current_node_id}", ["继续"]
+        return f"你犹豫了一下，无法选择。当前节点：{current_node_idx}", ["继续"]
 
     # 应用当前选择的效果
     effects = node.get("effects", [])
@@ -242,14 +262,14 @@ def _process_choice_simple(session: GameSession, choice_index: int) -> tuple[str
     next_nodes = node.get("next_nodes", [])
     next_node_id = next_nodes[choice_index] if choice_index < len(next_nodes) else None
     if next_node_id:
-        next_node = CHAPTER_1_NODES.get(next_node_id, {})
+        next_node = CHAPTER_1_NODES[next_node_id]
         title = next_node.get("title", "")
         description = next_node.get("description", "")
         story = f"{title}\n\n{description}"
         # 将理智事件文本拼接到故事中（若有）
         if sanity_event_text:
             story += sanity_event_text
-        session.current_node_id = next_node_id
+        session.current_node_idx += 1
         session.current_story = story
         # Auto-save after a chapter transition to preserve progress
         try:
@@ -260,56 +280,27 @@ def _process_choice_simple(session: GameSession, choice_index: int) -> tuple[str
         return story, next_node.get("choices", [])
     else:
         final_story = "你走到血月之巢的尽头，真相在你心中渐渐成形。"
-        session.current_node_id = None
+        session.current_node_idx = 0
         session.current_story = final_story
         return final_story, []
 
-def _process_command_simple(session: GameSession, command: str) -> tuple[str, list]:
-    if command == "look":
-        # 如果正在 Chapter 1 节点中，优先从当前节点描述获取观察结果
-        if session.current_node_id:
-            node = CHAPTER_1_NODES.get(session.current_node_id, {})
-            title = node.get("title", "")
-            description = node.get("description", "")
-            if title or description:
-                return f"{title}\n\n{description}", []
-        return "你仔细观察周围的环境... 这是一个典型的偏远村落，房屋破旧，但村民们看起来很友善。", []
-    elif command == "inventory":
-        if session.inventory:
-            return f"你的背包里有：{', '.join(session.inventory)}", []
-        return "你的背包是空的。", []
-    elif command == "status":
-        return f"状态：HP {session.status.hp}/{session.status.max_hp}，等级 {session.status.level}，职业 {session.status.job}", []
-    else:
-        return f"你执行了命令：{command}", []
 
 def initialize_llm():
-    """初始化 LLM 客户端"""
     global llm_client
     llm_client = LLMFactory.create_client()
     if not llm_client:
         print("LLM 客户端初始化失败，LLM 功能将不可用。请检查环境变量配置。")
         raise Exception("LLM initialization failed")
+    memory_manager.set_llm_client(llm_client)
 
-async def generate_opening_story_llm(session: GameSession) -> tuple[str, list]:
-    """使用 LLM 生成开局故事"""
+async def generate_chapter_outline(chapter_name: str, chapter_info: str) -> str:
     global llm_client
 
-    messages = build_game_prompt(
-        context=OPENING_SCENE,
-        player_action="游戏开始",
-        current_status=session.status.model_dump(),
-        job=session.job.value
-    )
-    
-    response = await llm_client.chat_completion(
-        messages=messages
-    )
-    
-    content = response["choices"][0]["message"]["content"]
-    return _parse_llm_response(content)
-
-memory_manager = MemoryManager()
+    messages = build_game_outline(chapter_name, chapter_info)
+    response = await llm_client.chat_completion(messages=messages, max_tokens=500, temperature=0.7)
+    outline = response["choices"][0]["message"]["content"].strip()
+    print("生成章节大纲的返回结果：", outline)
+    return outline
 
 async def process_command_llm(session: GameSession, command: str) -> tuple[str, list]:
     global llm_client
@@ -323,6 +314,7 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
     messages = build_action_prompt(
         job=session.job.value,
         status=session.status.model_dump(),
+        chapter_outline=session.chapter_outline,
         long_memory_text=long_memory_text,
         scene_memory_text=scene_memory_text,
         rag_context=rag_context,
@@ -333,8 +325,13 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
     response = await llm_client.chat_completion(messages=messages)
     content = response["choices"][0]["message"]["content"]
 
-    story, choices = _parse_llm_response(content)
+    story, choices, j = _parse_llm_response(content)
 
+    hp_change = j.get("hp_change", 0)
+    sanity_change = j.get("sanity_change", 0)
+
+    session.status.sanity += sanity_change
+    session.status.hp += hp_change
     if not choices:
         retry_messages = messages + [
             {"role": "assistant", "content": content},
@@ -348,16 +345,27 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
             choices = ["继续"]
 
     memory_manager.add_turn(session, command, story)
-    memory_manager.compress_if_needed(session)
+    await memory_manager.compress_if_needed(session)
 
-    return story, choices
+    return story, choices, {}
 
+async def generate_opening_story_llm(session: GameSession) -> tuple[str, list]:
+    """使用 LLM 生成开局故事"""
+    global llm_client
+    chapter_info = CHAPTER_1_NODES[session.current_node_idx]
+    chapter_outline = await generate_chapter_outline(chapter_info.get("title"), chapter_info.get("description"))
+    session.chapter_outline = chapter_outline
+    session.current_chapter = chapter_info.get("name")
+    session.status.chapter_round_max = 40
+    session.status.chapter_round = 0
+
+    ret = await process_command_llm(session, "游戏开始")
+    return ret
 __all__ = [
     "generate_opening_story_llm",
     "process_command_llm",
     "initialize_llm",
     "_generate_opening_simple",
     "_process_choice_simple",
-    "_process_command_simple",
     "memory_manager",
 ]

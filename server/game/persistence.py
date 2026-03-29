@@ -56,7 +56,9 @@ class SaveGameManager:
                     "username": data.get("username"),
                     "job": data.get("job"),
                     "save_time": data.get("save_time"),
-                    "chapter": data.get("current_node_id"),
+                    "chapter": data.get("current_node_idx", 0),
+                    "chapter_round": data.get("chapter_round", 0),
+                    "chapter_round_max": data.get("chapter_round_max", 0),
                     "save_name": data.get("save_name"),
                     "_mtime": os.path.getmtime(path),
                 })

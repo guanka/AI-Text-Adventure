@@ -1,6 +1,7 @@
 from typing import List, Tuple
 from server.models.game import GameSession
 
+# unused
 # Trait constants
 PARANOIA = "PARANOIA"
 HALLUCINATION_VISUAL = "HALLUCINATION_VISUAL"

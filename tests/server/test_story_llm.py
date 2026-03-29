@@ -5,7 +5,7 @@ from server.game.state import GameStateManager
 from server.models.game import Job
 from server.game.story import (
     generate_opening_story_llm, process_choice_llm, 
-    process_command_llm, initialize_llm, _generate_opening_simple
+    process_command_llm, initialize_llm
 )
 
 @pytest.mark.asyncio

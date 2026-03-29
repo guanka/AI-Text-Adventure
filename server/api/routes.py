@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from server.game.story import (
-    generate_opening_story_llm, process_command_llm, initialize_llm
+    generate_opening_story_llm, process_command_llm, initialize_llm, generate_chapter_outline
 )
 
 app = FastAPI(title="AI Game API", version="0.1.0")
@@ -80,7 +80,8 @@ def explicit_save_route(request: SaveRequest):
 async def start_game(request: GameStartRequest):
     job = request.job
     session = game_state.create_session(request.username, job)
-    story, choices = await generate_opening_story_llm(session)
+    print("start game called.")
+    story, choices, _ = await generate_opening_story_llm(session)
     session.current_story = story
     session.history = [story]
     session.choices = choices
@@ -99,7 +100,7 @@ async def game_action(request: GameActionRequest):
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    story, choices = await process_command_llm(session, request.command)
+    story, choices, _ = await process_command_llm(session, request.command)
 
     session.current_story = story
     session.choices = choices

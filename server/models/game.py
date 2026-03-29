@@ -18,6 +18,24 @@ class Job(str, Enum):
             return cls(value.lower())
         except ValueError:
             return cls.WARRIOR
+sanity_effect_strs = [
+    "终末疯狂"
+    "非人共鸣"
+    "深渊凝视",
+    "人格解离",
+    "现实解体",
+    "偏执妄想",
+    "理性裂痕",
+    "神经紧绷",
+    "轻微不安",
+    "绝对理智",
+]
+def sanity_effect_cal(sanity: int) -> str:
+    if sanity == 100:
+        return sanity_effect_strs[len(sanity_effect_strs) - 1]
+    idx = sanity / 10
+    return sanity_effect_strs[idx]
+
 
 class GameStatus(BaseModel):
     # Core stats visible to gameplay (some are hidden from frontend via API layer)
@@ -30,9 +48,12 @@ class GameStatus(BaseModel):
     exp: int = 0
     # Hidden sanity state (not shown to frontend by default)
     sanity: int = 100
+    max_sanity: int = 100
+    sanity_effect: str = ""
     sanity_traits: List[str] = []
     hallucination_events: List[str] = []
-
+    chapter_round: int = 0
+    chapter_round_max: int = 0
     def to_public(self) -> "GameStatusPublic":
         """Return a version of the status suitable for API responses (excluding hidden fields)."""
         return GameStatusPublic(
@@ -43,6 +64,11 @@ class GameStatus(BaseModel):
             level=self.level,
             job=self.job,
             exp=self.exp,
+            sanity=self.sanity,
+            max_sanity=self.max_sanity,
+            sanity_effect=sanity_effect_cal(self.sanity),
+            chapter_round=self.chapter_round,
+            chapter_round_max=self.chapter_round_max,
         )
 
 class GameStatusPublic(BaseModel):
@@ -54,6 +80,8 @@ class GameStatusPublic(BaseModel):
     level: int
     job: str
     exp: int
+    sanity: int
+    max_sanity: int
 
 class Relationship(BaseModel):
     name: str
@@ -75,11 +103,15 @@ class GameSession(BaseModel):
     job: Job
     status: GameStatus
     current_story: str = ""
+    chapter_outline: str = ""
+    current_chapter: str = ""
+
+    chapter_outlines: List[str] = []
     history: List[str] = []
     choices: List[str] = []
     inventory: List[str] = []
     clue_count: int = 0
-    current_node_id: Optional[str] = None
+    current_node_idx: int = 0
     save_time: Optional[str] = None
     save_name: Optional[str] = None
     turn_count: int = 0
