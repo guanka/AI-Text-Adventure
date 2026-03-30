@@ -19,8 +19,8 @@ class Job(str, Enum):
         except ValueError:
             return cls.WARRIOR
 sanity_effect_strs = [
-    "终末疯狂"
-    "非人共鸣"
+    "终末疯狂",
+    "非人共鸣",
     "深渊凝视",
     "人格解离",
     "现实解体",
@@ -33,7 +33,9 @@ sanity_effect_strs = [
 def sanity_effect_cal(sanity: int) -> str:
     if sanity == 100:
         return sanity_effect_strs[len(sanity_effect_strs) - 1]
-    idx = sanity / 10
+    idx = int(sanity / 10)
+    print(f"Calculating sanity effect for sanity={sanity}, idx={idx}")
+    print(f"sanity_effect_strs={len(sanity_effect_strs)}")
     return sanity_effect_strs[idx]
 
 
@@ -72,7 +74,6 @@ class GameStatus(BaseModel):
         )
 
 class GameStatusPublic(BaseModel):
-    """Public, frontend-safe view of the player's status."""
     hp: int
     max_hp: int
     mp: int
@@ -82,6 +83,9 @@ class GameStatusPublic(BaseModel):
     exp: int
     sanity: int
     max_sanity: int
+    sanity_effect: str = ""
+    chapter_round: int = 0
+    chapter_round_max: int = 0
 
 class Relationship(BaseModel):
     name: str

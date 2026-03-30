@@ -29,13 +29,14 @@ def _extract_json(text: str) -> tuple[str, str]:
   }
   '''
 
-def _parse_llm_response(content: str) -> tuple[str, list]:
-    nested = {}
+def _parse_llm_response(content: str) -> tuple[str, list, dict]:
+    status_update = {}
     try:
         json_str, narrative_prefix = _extract_json(content)
         data = json.loads(json_str)
         story = data.get("story", "")
         choices = data.get("choices", [])
+        status_update = data.get("status_update", {})
         if narrative_prefix:
             story = narrative_prefix + "\n\n" + story if story else narrative_prefix
         if isinstance(story, str):
@@ -43,15 +44,16 @@ def _parse_llm_response(content: str) -> tuple[str, list]:
                 nested = json.loads(story)
                 story = nested.get("story", story)
                 choices = nested.get("choices", choices)
-                # hp_change = nested.get("hp_change", 0)
-                # sanity_change = nested.get("sanity_change", 0)
+                nested_su = nested.get("status_update", {})
+                if nested_su:
+                    status_update = nested_su
             except json.JSONDecodeError:
                 pass
         if not choices:
             choices = ["继续"]
-        return story, choices, nested
+        return story, choices, status_update
     except json.JSONDecodeError:
-        return content, ["继续"], nested
+        return content, ["继续"], status_update
  
  
 # 开局故事节点
@@ -262,7 +264,9 @@ def _process_choice_simple(session: GameSession, choice_index: int) -> tuple[str
     next_nodes = node.get("next_nodes", [])
     next_node_id = next_nodes[choice_index] if choice_index < len(next_nodes) else None
     if next_node_id:
-        next_node = CHAPTER_1_NODES[next_node_id]
+        next_node = next((n for n in CHAPTER_1_NODES if n.get("name") == next_node_id), None)
+        if not next_node:
+            return "前路被迷雾吞噬了...", ["继续"]
         title = next_node.get("title", "")
         description = next_node.get("description", "")
         story = f"{title}\n\n{description}"
@@ -322,29 +326,30 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
         command=command,
     )
 
-    response = await llm_client.chat_completion(messages=messages)
+    response = await llm_client.chat_completion(messages=messages, temperature=0, max_tokens=500)
     content = response["choices"][0]["message"]["content"]
 
-    story, choices, j = _parse_llm_response(content)
+    story, choices, status_update = _parse_llm_response(content)
 
-    hp_change = j.get("hp_change", 0)
-    sanity_change = j.get("sanity_change", 0)
+    hp_change = status_update.get("hp_change", 0)
+    sanity_change = status_update.get("sanity_change", 0)
 
     session.status.sanity += sanity_change
     session.status.hp += hp_change
+    session.status.chapter_round += 1
     if not choices:
         retry_messages = messages + [
             {"role": "assistant", "content": content},
             {"role": "user", "content": "请严格按照JSON格式返回，必须包含choices字段。"},
         ]
         try:
-            response = await llm_client.chat_completion(messages=retry_messages)
+            response = await llm_client.chat_completion(messages=retry_messages, temperature=0)
             retry_content = response["choices"][0]["message"]["content"]
-            story, choices = _parse_llm_response(retry_content)
+            story, choices, _ = _parse_llm_response(retry_content)
         except Exception:
             choices = ["继续"]
 
-    memory_manager.add_turn(session, command, story)
+    memory_manager.add_turn(session, command, content)
     await memory_manager.compress_if_needed(session)
 
     return story, choices, {}
@@ -361,7 +366,7 @@ async def generate_opening_story_llm(session: GameSession) -> tuple[str, list]:
 
     ret = await process_command_llm(session, "游戏开始")
     return ret
-__all__ = [
+    __all__ = [
     "generate_opening_story_llm",
     "process_command_llm",
     "initialize_llm",

@@ -1,4 +1,3 @@
-import json
 from typing import List, Optional
 
 from server.models.game import GameSession, MajorEvent, MemoryLong, Relationship
@@ -57,14 +56,15 @@ class MemoryManager:
         if not self._llm_client:
             return None
         try:
+            max_tokens = 400
             prompt = COMPRESS_PROMPT.format(user_msg=user_msg, assistant_msg=assistant_msg)
             messages = [{"role": "user", "content": prompt}]
             response = await self._llm_client.chat_completion(
-                messages=messages, max_tokens=100, temperature=0.3
+                messages=messages, max_tokens=max_tokens, temperature=0.3
             )
             content = response["choices"][0]["message"]["content"].strip()
-            if len(content) > 100:
-                content = content[:100]
+            if len(content) > max_tokens:
+                content = content[:max_tokens]
             return content
         except Exception:
             return None
