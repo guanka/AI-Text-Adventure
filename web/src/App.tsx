@@ -6,9 +6,11 @@ import StartScreen from './components/StartScreen'
 import SessionList from './components/SessionList'
 import { useGameStore } from './stores/gameStore'
 import { GameResponse } from './api/gameApi'
+import InventoryModal from './components/InventoryModal'
 
 function App() {
-  const { gameState, startGame, sendAction, isLoading } = useGameStore()
+  const { gameState, startGame, sendAction, isLoading, useItem, useSkill } = useGameStore()
+  const [modalTab, setModalTab] = useState<'items' | 'skills' | null>(null)
   const [showSessions, setShowSessions] = useState(false)
   
   if (showSessions) {
@@ -29,8 +31,25 @@ function App() {
   
   return (
     <div className="game-container">
-      <StatusBar status={gameState.status} />
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+        <StatusBar status={gameState.status} />
+        <button onClick={() => setModalTab('items')} aria-label="打开背包">背包</button>
+        <button onClick={() => setModalTab('skills')} aria-label="打开技能">技能</button>
+      </div>
       <div className="game-main">
+        {modalTab !== null && (
+          <InventoryModal
+            key={modalTab}
+            defaultTab={modalTab ?? 'items'}
+            isOpen={modalTab !== null}
+            onClose={() => setModalTab(null)}
+            inventory={gameState.inventory}
+            skills={gameState.skills}
+            status={gameState.status}
+            onUseItem={useItem}
+            onUseSkill={useSkill}
+          />
+        )}
         <StoryPanel story={gameState.story} playerAction={gameState.player_action} />
         <ChoicePanel 
           choices={gameState.choices} 

@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException
 from server.models.game import (
-    GameStartRequest, GameActionRequest, GameResponse
+    GameStartRequest, GameActionRequest, GameResponse, InventoryItem, Skill
 )
 from server.game.state import game_state
 from server.game.persistence import save_manager
@@ -51,10 +51,11 @@ def load_save_route(session_id: str):
     game_state.update_session(sess)
     return GameResponse(
         session_id=sess.session_id,
-        username=sess.username,
         story=_story_for_display(sess),
         player_action="",
         choices=sess.choices,
+        inventory=[InventoryItem(**i.model_dump()) for i in sess.inventory],
+        skills=[Skill(**s.model_dump()) for s in sess.skills],
         status=sess.status.to_public()
     )
 
@@ -81,7 +82,9 @@ async def start_game(request: GameStartRequest):
     job = request.job
     session = game_state.create_session(request.username, job)
     print("start game called.")
-    story, choices, _ = await generate_opening_story_llm(session)
+    ret = await generate_opening_story_llm(session)
+    story = ret[0]
+    choices = ret[1]
     session.current_story = story
     session.history = [story]
     session.choices = choices
@@ -91,6 +94,8 @@ async def start_game(request: GameStartRequest):
         story=story,
         player_action="",
         choices=choices,
+        inventory=[InventoryItem(**i.model_dump()) for i in session.inventory],
+        skills=[Skill(**s.model_dump()) for s in session.skills],
         status=session.status.to_public()
     )
 
@@ -100,7 +105,9 @@ async def game_action(request: GameActionRequest):
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    story, choices, _ = await process_command_llm(session, request.command)
+    ret = await process_command_llm(session, request.command)
+    story = ret[0]
+    choices = ret[1]
 
     session.current_story = story
     session.choices = choices
@@ -108,10 +115,11 @@ async def game_action(request: GameActionRequest):
 
     return GameResponse(
         session_id=session.session_id,
-        username=session.username,
         story=_story_for_display(session),
         player_action=request.command,
         choices=choices,
+        inventory=[InventoryItem(**i.model_dump()) for i in session.inventory],
+        skills=[Skill(**s.model_dump()) for s in session.skills],
         status=session.status.to_public()
     )
 
@@ -122,9 +130,10 @@ def get_status(session_id: str):
         raise HTTPException(status_code=404, detail="Session not found")
     return GameResponse(
         session_id=session.session_id,
-        username=session.username,
         story=_story_for_display(session),
         player_action="",
         choices=session.choices,
+        inventory=[InventoryItem(**i.model_dump()) for i in session.inventory],
+        skills=[Skill(**s.model_dump()) for s in session.skills],
         status=session.status.to_public()
     )

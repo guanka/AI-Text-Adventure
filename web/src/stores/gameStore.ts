@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { startGame, sendAction, GameResponse } from '../api/gameApi'
+import { startGame, sendAction, GameResponse, InventoryItem, Skill } from '../api/gameApi'
 
 interface GameState extends GameResponse {}
 
@@ -9,6 +9,8 @@ interface GameStore {
   error: string | null
   startGame: (username: string, job: string) => Promise<void>
   sendAction: (command: string) => Promise<void>
+  useItem: (item: InventoryItem) => Promise<void>
+  useSkill: (skill: Skill) => Promise<void>
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -37,5 +39,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     } catch {
       set({ error: '行动失败', isLoading: false })
     }
+  },
+  // Inventory-related actions
+  useItem: async (item: InventoryItem) => {
+    const { gameState, sendAction } = get()
+    if (!gameState) return
+    await sendAction(`使用${item.name}`)
+  },
+  useSkill: async (skill: Skill) => {
+    const { gameState, sendAction } = get()
+    if (!gameState) return
+    await sendAction(`使用${skill.name}`)
   }
 }))

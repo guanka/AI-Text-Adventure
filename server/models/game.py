@@ -2,6 +2,21 @@ from pydantic import BaseModel, Field
 from typing import Optional, List
 from enum import Enum
 
+class InventoryItem(BaseModel):
+    item_id: str = ""
+    name: str = ""
+    description: str = ""
+    item_type: str = "consumable"
+    quantity: int = 1
+
+class Skill(BaseModel):
+    skill_id: str
+    name: str
+    description: str
+    mp_cost: int
+    cooldown_rounds: int
+    current_cooldown: int = 0
+
 class Job(str, Enum):
     WARRIOR = "warrior"
     MAGE = "mage"
@@ -113,7 +128,8 @@ class GameSession(BaseModel):
     chapter_outlines: List[str] = []
     history: List[str] = []
     choices: List[str] = []
-    inventory: List[str] = []
+    inventory: List[InventoryItem] = []
+    skills: List[Skill] = []
     clue_count: int = 0
     current_node_idx: int = 0
     save_time: Optional[str] = None
@@ -136,4 +152,6 @@ class GameResponse(BaseModel):
     story: str
     player_action: str = ""
     choices: List[str]
+    inventory: List[InventoryItem]
+    skills: List[Skill]
     status: GameStatusPublic

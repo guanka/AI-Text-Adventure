@@ -1,8 +1,22 @@
 import json
 import os
 import re
-from server.models.game import GameSession, GameStatus, Job, GameStatusPublic
-from server.llm.prompts import build_game_outline, build_action_prompt, CHAPTER_OUTLINE_PROMPT
+from server.models.game import GameSession, GameStatus, Job, GameStatusPublic, InventoryItem, Skill
+from server.llm.prompts import (
+    build_game_outline,
+    build_action_prompt,
+    CHAPTER_OUTLINE_PROMPT,
+    INITIAL_SKILLS_PROMPT,
+    CHAPTER_REWARD_PROMPT,
+    build_initial_skills_prompt,
+    build_chapter_reward_prompt,
+)
+from server.game.text_parsers import (
+    parse_item_markers,
+    parse_skill_markers,
+    parse_use_skill_command,
+    parse_use_item_command,
+)
 from server.game.sanity import SANITY_TRIGGERS, apply_sanity_damage, generate_sanity_event
 from server.game.memory import MemoryManager
 from server.game.knowledge import get_knowledge_base
@@ -54,8 +68,29 @@ def _parse_llm_response(content: str) -> tuple[str, list, dict]:
         return story, choices, status_update
     except json.JSONDecodeError:
         return content, ["继续"], status_update
- 
- 
+
+
+# Inventory helper: add item with stacking
+def _add_item_to_inventory(session: GameSession, item_data: dict):
+    name = item_data.get("name", "")
+    qty = int(item_data.get("quantity", 1))
+    if not name:
+        return
+    # find existing
+    for inv in session.inventory:
+        if inv.name == name:
+            inv.quantity += max(0, qty)
+            return
+    # create new
+    new_item = InventoryItem(
+        item_id=name.lower().replace(" ", "_"),
+        name=name,
+        description="",
+        item_type="consumable",
+        quantity=qty,
+    )
+    session.inventory.append(new_item)
+
 # 开局故事节点
 OPENING_SCENE = """你醒来时发现自己身处一个陌生的村庄。
 
@@ -306,7 +341,58 @@ async def generate_chapter_outline(chapter_name: str, chapter_info: str) -> str:
     print("生成章节大纲的返回结果：", outline)
     return outline
 
-async def process_command_llm(session: GameSession, command: str) -> tuple[str, list]:
+
+async def generate_initial_skills(session: GameSession):
+    from server.llm.prompts import build_initial_skills_prompt
+    messages = build_initial_skills_prompt(session.job.value)
+    try:
+        response = await llm_client.chat_completion(messages=messages, max_tokens=500, temperature=0.7)
+        content = response["choices"][0]["message"]["content"]
+        skill_dicts = parse_skill_markers(content)
+        for sd in skill_dicts:
+            name = sd.get("name", "").strip()
+            if not name:
+                continue
+            if not any(s.name == name for s in session.skills):
+                skill = Skill(
+                    skill_id=name.lower().replace(" ", "_"),
+                    name=name,
+                    description="",
+                    mp_cost=int(sd.get("mp_cost", 0)),
+                    cooldown_rounds=int(sd.get("cooldown_rounds", 0)),
+                    current_cooldown=0,
+                )
+                session.skills.append(skill)
+    except Exception:
+        pass
+
+
+async def generate_chapter_reward(session: GameSession):
+    from server.llm.prompts import build_chapter_reward_prompt
+    current_skill_names = [s.name for s in session.skills]
+    messages = build_chapter_reward_prompt(session.job.value, current_skill_names)
+    try:
+        response = await llm_client.chat_completion(messages=messages, max_tokens=500, temperature=0.7)
+        content = response["choices"][0]["message"]["content"]
+        skill_dicts = parse_skill_markers(content)
+        for sd in skill_dicts:
+            name = sd.get("name", "").strip()
+            if not name:
+                continue
+            if not any(s.name == name for s in session.skills):
+                skill = Skill(
+                    skill_id=name.lower().replace(" ", "_"),
+                    name=name,
+                    description="",
+                    mp_cost=int(sd.get("mp_cost", 0)),
+                    cooldown_rounds=int(sd.get("cooldown_rounds", 0)),
+                    current_cooldown=0,
+                )
+                session.skills.append(skill)
+    except Exception:
+        pass
+
+async def process_command_llm(session: GameSession, command: str) -> tuple[str, list, dict]:
     global llm_client
 
     long_memory_text = memory_manager.format_long_memory(session)
@@ -314,6 +400,32 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
 
     rag_results = get_knowledge_base().retrieve(command, top_k=3)
     rag_context = "\n".join(f"- [{r['id']}] {r['text']}" for r in rag_results) if rag_results else ""
+
+    # Pre-handle skill usage in the command before sending to LLM
+    skill_use = parse_use_skill_command(command, getattr(session, 'skills', []))
+    if skill_use:
+        if getattr(skill_use, 'current_cooldown', 0) == 0:
+            mp_cost = getattr(skill_use, 'mp_cost', 0)
+            if getattr(session.status, 'mp', 0) >= mp_cost:
+                session.status.mp = max(0, session.status.mp - int(mp_cost))
+                skill_use.current_cooldown = getattr(skill_use, 'cooldown_rounds', 0)
+                command = f"使用{getattr(skill_use, 'name', '')}"
+            else:
+                return (f"MP不足，无法使用{getattr(skill_use, 'name', '')}", ["继续"], {})
+        else:
+            return (f"{getattr(skill_use, 'name', '')}还在冷却中（剩余{getattr(skill_use, 'current_cooldown', 0)}回合）", ["继续"], {})
+    item_name = parse_use_item_command(command)
+    if item_name:
+        inv_match = None
+        for it in session.inventory:
+            if it.name == item_name:
+                inv_match = it
+                break
+        if inv_match:
+            inv_match.quantity = max(0, inv_match.quantity - 1)
+            command = f"使用{inv_match.name}"
+            if inv_match.quantity <= 0:
+                session.inventory = [ii for ii in session.inventory if ii.quantity > 0]
 
     messages = build_action_prompt(
         job=session.job.value,
@@ -324,6 +436,8 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
         rag_context=rag_context,
         immediate_messages=session.memory_immediate[-6:] if session.memory_immediate else [],
         command=command,
+        inventory=[i.model_dump() for i in session.inventory],
+        skills=[s.model_dump() for s in session.skills],
     )
 
     response = await llm_client.chat_completion(messages=messages, temperature=0, max_tokens=500)
@@ -336,7 +450,41 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
 
     session.status.sanity += sanity_change
     session.status.hp += hp_change
+    if session.status.hp < 0:
+        print("警告：HP 变为负数，游戏即将结束。 ")
+    if session.status.sanity < 0:
+        print("警告：理智值变为负数，可能会触发特殊结局或游戏结束。")
+    
     session.status.chapter_round += 1
+    # 解析 LLM 返回中的物品/技能标记并更新背包与技能表
+    try:
+        items = parse_item_markers(content)
+        for it in items:
+            _add_item_to_inventory(session, it)
+        new_skills = parse_skill_markers(content)
+        for sd in new_skills:
+            name = sd.get("name", "").strip()
+            if not name:
+                continue
+            if not any(s.name == name for s in session.skills):
+                skill = Skill(
+                    skill_id=name.lower().replace(" ", "_"),
+                    name=name,
+                    description="",
+                    mp_cost=int(sd.get("mp_cost", 0)),
+                    cooldown_rounds=int(sd.get("cooldown_rounds", 0)),
+                    current_cooldown=0,
+                )
+                session.skills.append(skill)
+    except Exception:
+        pass
+    # 技能冷却递减
+    for s in getattr(session, 'skills', []):
+        if getattr(s, 'current_cooldown', 0) > 0:
+            s.current_cooldown = max(0, s.current_cooldown - 1)
+    # 章节奖励触发检查
+    if getattr(session, 'turn_count', 0) >= getattr(session.status, 'chapter_round_max', 0):
+        await generate_chapter_reward(session)
     if not choices:
         retry_messages = messages + [
             {"role": "assistant", "content": content},
@@ -351,12 +499,19 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
 
     memory_manager.add_turn(session, command, content)
     await memory_manager.compress_if_needed(session)
+    # 增加全局回合计数
+    session.turn_count = getattr(session, 'turn_count', 0) + 1
 
     return story, choices, {}
 
-async def generate_opening_story_llm(session: GameSession) -> tuple[str, list]:
+async def generate_opening_story_llm(session: GameSession) -> tuple[str, list, dict]:
     """使用 LLM 生成开局故事"""
     global llm_client
+    # 生成开局技能（若有需要）
+    try:
+        await generate_initial_skills(session)
+    except Exception:
+        pass
     chapter_info = CHAPTER_1_NODES[session.current_node_idx]
     chapter_outline = await generate_chapter_outline(chapter_info.get("title"), chapter_info.get("description"))
     session.chapter_outline = chapter_outline

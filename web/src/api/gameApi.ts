@@ -3,8 +3,33 @@ const API_BASE = ''
 export interface GameStatus {
   hp: number
   max_hp: number
+  mp: number
+  max_mp: number
   level: number
   job: string
+  exp: number
+  sanity?: number      // already in backend but may be optional
+  max_sanity?: number
+  sanity_effect?: string
+  chapter_round?: number
+  chapter_round_max?: number
+}
+
+export interface InventoryItem {
+  item_id: string
+  name: string
+  description: string
+  item_type: string
+  quantity: number
+}
+
+export interface Skill {
+  skill_id: string
+  name: string
+  description: string
+  mp_cost: number
+  cooldown_rounds: number
+  current_cooldown: number
 }
 
 export interface GameResponse {
@@ -13,6 +38,8 @@ export interface GameResponse {
   player_action: string
   choices: string[]
   status: GameStatus
+  inventory: InventoryItem[]
+  skills: Skill[]
 }
 
 export async function startGame(username: string, job: string): Promise<GameResponse> {

@@ -441,3 +441,193 @@ html, body, #root {
     font-size: 2rem;
   }
 }
+/* Modal Overlay */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+/* Modal Container */
+.modal-container {
+  background: #fef3c7;
+  border: 0.15rem solid var(--primary);
+  border-radius: 3%;
+  width: 90%;
+  max-width: 30rem;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Modal Header */
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background: var(--primary);
+  color: #fef3c7;
+  flex-shrink: 0;
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #fef3c7;
+}
+
+.modal-close-btn {
+  background: transparent;
+  border: none;
+  color: #fef3c7;
+  font-size: 1.25rem;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+}
+
+.modal-close-btn:hover {
+  opacity: 0.7;
+}
+
+/* Modal Tabs */
+.modal-tabs {
+  display: flex;
+  border-bottom: 0.1rem solid var(--primary);
+  flex-shrink: 0;
+}
+
+.modal-tab-btn {
+  flex: 1;
+  padding: 0.5rem;
+  background: transparent;
+  border: none;
+  border-bottom: 0.15rem solid transparent;
+  cursor: pointer;
+  font-family: serif;
+  color: var(--primary);
+  font-size: 0.9rem;
+  transition: all 0.2s;
+}
+
+.modal-tab-btn:hover {
+  background: #fde68a;
+}
+
+.modal-tab-btn.active {
+  border-bottom-color: var(--primary);
+  background: #fde68a;
+  font-weight: bold;
+}
+
+/* Modal Body */
+.modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem;
+}
+
+/* Inventory Items */
+.inventory-item,
+.skill-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem;
+  border: 0.05rem solid var(--primary);
+  border-radius: 2%;
+  margin-bottom: 0.5rem;
+  background: #fff;
+}
+
+.item-info,
+.skill-info {
+  flex: 1;
+}
+
+.item-name,
+.skill-name {
+  font-weight: bold;
+  color: var(--primary);
+  font-size: 0.9rem;
+}
+
+.item-desc,
+.skill-desc {
+  font-size: 0.75rem;
+  color: #92400e;
+  margin-top: 0.15rem;
+}
+
+.item-qty {
+  font-size: 0.8rem;
+  color: #92400e;
+  margin-left: 0.5rem;
+}
+
+.skill-meta {
+  font-size: 0.75rem;
+  color: #92400e;
+  margin-top: 0.15rem;
+}
+
+.skill-cost {
+  color: #3b82f6;
+}
+
+.skill-cooldown {
+  color: #ef4444;
+}
+
+.skill-ready {
+  color: #22c55e;
+}
+
+/* Item/Skill Use Button */
+.item-use-btn,
+.skill-use-btn {
+  padding: 0.3rem 0.6rem;
+  background: var(--primary);
+  color: #fef3c7;
+  border: none;
+  border-radius: 2%;
+  font-size: 0.8rem;
+  cursor: pointer;
+  font-family: serif;
+  transition: background 0.2s;
+  flex-shrink: 0;
+  margin-left: 0.5rem;
+}
+
+.item-use-btn:hover:not(:disabled),
+.skill-use-btn:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.item-use-btn:disabled,
+.skill-use-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Skill disabled state */
+.skill-item.disabled {
+  opacity: 0.6;
+}
+
+/* Empty state */
+.modal-empty {
+  text-align: center;
+  color: #92400e;
+  font-size: 0.875rem;
+  padding: 1rem;
+  font-family: serif;
+}

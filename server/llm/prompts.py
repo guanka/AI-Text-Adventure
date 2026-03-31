@@ -15,12 +15,38 @@ CHAPTER_OUTLINE_PROMPT = """你是魔法克苏鲁风格文字冒险游戏的剧�
 只输出故事梗概文本，不要输出其他内容。
 """
 
+INITIAL_SKILLS_PROMPT = """你是技能设计师。根据玩家职业设计3-4个初始技能。
+只使用以下格式输出技能，每行一个技能：
+【获得技能:技能名:消耗NMP冷却M回合】
+
+职业：{job}
+输出："""
+
+CHAPTER_REWARD_PROMPT = """你是技能设计师。章节结束，奖励1-2个新技能。
+当前已有技能：{current_skills}
+只使用以下格式输出技能，每行一个：
+【获得技能:技能名:消耗NMP冷却M回合】
+
+职业：{job}
+输出："""
+
 def build_game_outline(
     chatper_name: str,
     chapter_desc: str,
 ) -> List[Dict]:
     return [
         {"role": "user", "content": f"{CHAPTER_OUTLINE_PROMPT} 章节名称：{chatper_name} 描述 {chapter_desc}"}
+    ]
+
+def build_initial_skills_prompt(job: str) -> List[Dict[str, str]]:
+    return [
+        {"role": "user", "content": INITIAL_SKILLS_PROMPT.format(job=job)}
+    ]
+
+def build_chapter_reward_prompt(job: str, current_skills: List[str]) -> List[Dict[str, str]]:
+    skills_text = ", ".join(current_skills) if current_skills else "无"
+    return [
+        {"role": "user", "content": CHAPTER_REWARD_PROMPT.format(job=job, current_skills=skills_text)}
     ]
 
 
@@ -63,10 +89,34 @@ def build_action_prompt(
     rag_context: str,
     immediate_messages: List[Dict],
     command: str,
+    inventory: List[Dict] = None,
+    skills: List[Dict] = None,
 ) -> List[Dict]:
     messages = []
     messages.append({"role": "system", "content": SYSTEM_PROMPT2})
-    messages.append({"role": "user", "content": f"玩家职业：{job} 当前状态：  {status.get('sanity_effect')} HP {status.get('hp', 100)}/{status.get('max_hp', 100)}, san {status.get('sanity', 100)}/{status.get('max_sanity', 100)}, 通关进度 {status.get('chapter_round', 0)}/{status.get('chapter_round_max', 40)}"}),
+    messages.append({"role": "user", "content": f"玩家职业：{job} 当前状态：  {status.get('sanity_effect')} HP {status.get('hp', 100)}/{status.get('max_hp', 100)}, san {status.get('sanity', 100)}/{status.get('max_sanity', 100)}, 通关进度 {status.get('chapter_round', 0)}/{status.get('chapter_round_max', 40)}"})
+
+    # 注入背包（inventory）信息：在状态行之后、剧情大纲之前
+    if inventory:
+        inv_text = ", ".join(
+            f"{it.get('name','')}x{it.get('quantity', 1)}" for it in inventory
+        )
+        messages.append({"role": "user", "content": f"背包: {inv_text}"})
+
+    # 注入技能信息：在背包信息之后
+    if skills:
+        skills_text_parts = []
+        for s in skills:
+            name = s.get('name', '')
+            mp = s.get('mp_cost', 0)
+            cd = s.get('current_cooldown', 0)
+            if cd > 0:
+                status = f"{name}({mp}MP,冷却{cd})"
+            else:
+                status = f"{name}({mp}MP,就绪)"
+            skills_text_parts.append(status)
+        skills_text = ", ".join(skills_text_parts)
+        messages.append({"role": "user", "content": f"技能: {skills_text}"})
 
     if chapter_outline:
         messages.append({"role": "user", "content": f"当前章节剧情大纲：\n{chapter_outline}"})

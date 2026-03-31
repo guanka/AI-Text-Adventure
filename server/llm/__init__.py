@@ -4,7 +4,9 @@ from .glm import GLMClient
 from .provider import LLMProvider, LLMFactory
 from .prompts import (
     build_game_outline,
-    build_action_prompt
+    build_action_prompt,
+    build_initial_skills_prompt,
+    build_chapter_reward_prompt,
 )
 
 __all__ = [
@@ -15,4 +17,6 @@ __all__ = [
     "LLMFactory",
     "build_game_outline",
     "build_action_prompt",
+    "build_initial_skills_prompt",
+    "build_chapter_reward_prompt",
 ]
