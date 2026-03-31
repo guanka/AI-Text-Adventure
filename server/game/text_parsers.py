@@ -25,8 +25,8 @@ def parse_item_markers(text: str) -> List[Dict[str, object]]:
     """Parse item markers in the given text.
 
     Marker format (example):
-      【获得物品:药水x2】
-      【获得物品:金币】
+      【药水x2】
+      【金币】
 
     Returns a list of dicts: [{"name": "药水", "quantity": 2}, ...]
     If quantity is omitted, it defaults to 1.
@@ -36,7 +36,7 @@ def parse_item_markers(text: str) -> List[Dict[str, object]]:
     if not text:
         return []
 
-    pattern = re.compile(r"【获得物品\s*:\s*([^\】]+?)(?:\s*x\s*(\d+))?\s*】")
+    pattern = re.compile(r"【([^\】]+?)(?:\s*x\s*(\d+))?\s*】")
     results: List[Dict[str, object]] = []
     for m in pattern.finditer(text):
         name = (m.group(1) or "").strip()
@@ -50,9 +50,9 @@ def parse_skill_markers(text: str) -> List[Dict[str, object]]:
     """Parse skill markers in the given text.
 
     Marker format examples:
-      【获得技能:火球术:消耗30MP冷却3回合】
-      【获得技能:护盾:消耗30 MP】
-      【获得技能:治疗】
+      (火球术:消耗30MP冷却3回合)
+      (护盾:消耗30 MP)
+      (治疗)
 
     Returns a list of dicts: [{"name": "火球术", "mp_cost": 30, "cooldown_rounds": 3}, ...]
     If mp_cost or cooldown_rounds are not specified, they default to 0.
@@ -63,7 +63,7 @@ def parse_skill_markers(text: str) -> List[Dict[str, object]]:
 
     # Allow variations like 消耗30MP冷却3回合, 消耗30 mp, or just 30MP.
     pattern = re.compile(
-        r"【获得技能:\s*([^:]+?)(?::\s*消耗\s*(\d+)\s*(?:MP|mp)?\s*(?:冷却\s*(\d+)\s*回合)?\s*)?】",
+        r"(?:\(|（)(\w+)(?::\s*消耗\s*(\d+)\s*(?:MP|mp)?\s*(?:冷却\s*(\d+)\s*回合)?\s*)?(?:\)|）)",
         re.IGNORECASE,
     )
     results: List[Dict[str, object]] = []

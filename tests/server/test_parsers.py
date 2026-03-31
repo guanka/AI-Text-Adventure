@@ -9,17 +9,20 @@ from server.models.game import Skill
 
 
 def test_parse_item_markers_with_quantity():
-    text = "你发现了【获得物品:符文碎片x2】"
+    # New item marker format: inside brackets only, e.g., 【符文碎片x2】
+    text = "你发现了【符文碎片x2】"
     assert parse_item_markers(text) == [{"name": "符文碎片", "quantity": 2}]
 
 
 def test_parse_item_markers_without_quantity():
-    text = "你获得了【获得物品:墓钥匙】"
+    # New item marker format: inside brackets only
+    text = "你获得了【墓钥匙】"
     assert parse_item_markers(text) == [{"name": "墓钥匙", "quantity": 1}]
 
 
 def test_parse_item_markers_multiple_markers():
-    text = "【获得物品:符文碎片x2】和【获得物品:草药x3】"
+    # Multiple markers with the new format inside brackets
+    text = "【符文碎片x2】和【草药x3】"
     assert parse_item_markers(text) == [
         {"name": "符文碎片", "quantity": 2},
         {"name": "草药", "quantity": 3},
@@ -35,29 +38,31 @@ def test_parse_item_markers_no_markers():
 
 
 def test_parse_item_markers_whitespace_tolerance():
-    text = "【获得物品: 符文碎片 x2 】"
+    # Whitespace inside the marker should be tolerated
+    text = "【 符文碎片 x2 】"
     assert parse_item_markers(text) == [{"name": "符文碎片", "quantity": 2}]
 
 
 def test_parse_item_markers_malformed_marker():
     # Incomplete marker should not crash and should be ignored
-    assert parse_item_markers("【获得物品:】") == []
+    assert parse_item_markers("【】") == []
 
 
 def test_parse_skill_markers_full_format():
-    text = "你学会了【获得技能:火球术:消耗30MP冷却3回合】"
+    # New skill marker format: inside parentheses with name and costs, e.g., (火球术:消耗30MP冷却3回合)
+    text = "你学会了(火球术:消耗30MP冷却3回合)"
     assert parse_skill_markers(text) == [
         {"name": "火球术", "mp_cost": 30, "cooldown_rounds": 3}
     ]
 
 
 def test_parse_skill_markers_minimal_format():
-    text = "你学会了【获得技能:治疗术】"
+    text = "你学会了(治疗术)"
     assert parse_skill_markers(text) == [{"name": "治疗术", "mp_cost": 0, "cooldown_rounds": 0}]
 
 
 def test_parse_skill_markers_mp_only():
-    text = "【获得技能:护盾:消耗30 MP】"
+    text = "(护盾:消耗30 MP)"
     assert parse_skill_markers(text) == [{"name": "护盾", "mp_cost": 30, "cooldown_rounds": 0}]
 
 
@@ -70,7 +75,7 @@ def test_parse_skill_markers_no_markers():
 
 
 def test_parse_skill_markers_case_variation():
-    text = "【获得技能:火球术:消耗30mp冷却3回合】"
+    text = "(火球术:消耗30mp冷却3回合)"
     assert parse_skill_markers(text) == [{"name": "火球术", "mp_cost": 30, "cooldown_rounds": 3}]
 
 
