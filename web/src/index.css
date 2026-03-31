@@ -280,7 +280,8 @@ html, body, #root {
 }
 
 .start-screen {
-  height: 100vh;
+  min-height: 100vh;
+  overflow-y: auto;
   display: flex;
   align-items: stretch;
   justify-content: center;
