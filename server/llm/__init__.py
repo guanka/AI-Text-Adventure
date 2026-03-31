@@ -7,6 +7,8 @@ from .prompts import (
     build_action_prompt,
     build_initial_skills_prompt,
     build_chapter_reward_prompt,
+    build_death_narrative_prompt,
+    build_madness_narrative_prompt,
 )
 
 __all__ = [
@@ -19,4 +21,6 @@ __all__ = [
     "build_action_prompt",
     "build_initial_skills_prompt",
     "build_chapter_reward_prompt",
+    "build_death_narrative_prompt",
+    "build_madness_narrative_prompt",
 ]

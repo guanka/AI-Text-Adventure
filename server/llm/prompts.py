@@ -30,6 +30,25 @@ CHAPTER_REWARD_PROMPT = """你是技能设计师。章节结束，奖励1-2个�
 职业：{job}
 输出："""
 
+DEATH_NARRATIVE_PROMPT = """你是叙事作家。玩家角色即将死亡（HP ≤ 0）。
+请生成一段100字左右的死亡叙事，描述角色最后的场景。
+必须严格按以下JSON格式输出，不要输出其他内容：
+{{"story": "死亡叙事（100字）", "choices": []}}"""
+
+MADNESS_NARRATIVE_PROMPT = """你是叙事作家。玩家角色即将陷入疯狂（Sanity ≤ 0）。
+请生成一段100字左右的疯狂叙事，描述角色精神崩溃的过程。
+必须严格按以下JSON格式输出，不要输出其他内容：
+{{"story": "疯狂叙事（100字）", "choices": []}}"""
+
+def build_death_narrative_prompt(job: str) -> List[Dict[str, str]]:
+    return [
+        {"role": "user", "content": DEATH_NARRATIVE_PROMPT.format(job=job)}
+    ]
+
+def build_madness_narrative_prompt(job: str) -> List[Dict[str, str]]:
+    return [
+        {"role": "user", "content": MADNESS_NARRATIVE_PROMPT.format(job=job)}
+    ]
 def build_game_outline(
     chatper_name: str,
     chapter_desc: str,

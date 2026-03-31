@@ -10,6 +10,8 @@ Functions:
 - parse_skill_markers(text: str) -> List[dict]
 - parse_use_item_command(command: str) -> Optional[str]
 - parse_use_skill_command(command: str, skills: List[Skill]) -> Optional[Skill]
+- parse_chapter_end_marker(text: str) -> bool
+- parse_game_over_marker(text: str) -> Optional[str]
 """
 
 import re
@@ -109,4 +111,32 @@ def parse_use_skill_command(command: str, skills: List["Skill"]) -> Optional["Sk
             continue
         if name.lower() in lower:
             return skill
+    return None
+
+
+def parse_chapter_end_marker(text: str) -> bool:
+    """Detect the end of a chapter marker in the given text.
+
+    Marker format:
+      "【章节结束】"
+    Returns True if the marker is present, otherwise False.
+    """
+
+    if not text:
+        return False
+    return "【章节结束】" in text
+
+
+def parse_game_over_marker(text: str) -> Optional[str]:
+    """Detect game-over marker in the given text.
+
+    Marker format:
+      "【游戏通关】" -> translates to victory
+    Returns the string "victory" if the marker is present, otherwise None.
+    """
+
+    if not text:
+        return None
+    if "【游戏通关】" in text:
+        return "victory"
     return None

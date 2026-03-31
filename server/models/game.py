@@ -71,6 +71,9 @@ class GameStatus(BaseModel):
     hallucination_events: List[str] = []
     chapter_round: int = 0
     chapter_round_max: int = 0
+    current_chapter: int = 1
+    is_game_over: bool = False
+    game_over_reason: Optional[str] = None
     def to_public(self) -> "GameStatusPublic":
         """Return a version of the status suitable for API responses (excluding hidden fields)."""
         return GameStatusPublic(
@@ -86,6 +89,7 @@ class GameStatus(BaseModel):
             sanity_effect=sanity_effect_cal(self.sanity),
             chapter_round=self.chapter_round,
             chapter_round_max=self.chapter_round_max,
+            current_chapter=self.current_chapter,
         )
 
 class GameStatusPublic(BaseModel):
@@ -101,6 +105,7 @@ class GameStatusPublic(BaseModel):
     sanity_effect: str = ""
     chapter_round: int = 0
     chapter_round_max: int = 0
+    current_chapter: int = 1
 
 class Relationship(BaseModel):
     name: str
@@ -155,3 +160,9 @@ class GameResponse(BaseModel):
     inventory: List[InventoryItem]
     skills: List[Skill]
     status: GameStatusPublic
+    # Game end state and quick flags for the frontend. These are populated
+    # by the server using the internal GameStatus fields when available.
+    game_over: Optional[str] = None
+    is_victory: bool = False
+    is_death: bool = False
+    is_madness: bool = False

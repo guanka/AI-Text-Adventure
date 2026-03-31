@@ -14,6 +14,7 @@ from server.llm.prompts import (
 from server.game.text_parsers import (
     parse_item_markers,
     parse_skill_markers,
+    parse_chapter_end_marker,
     parse_use_skill_command,
     parse_use_item_command,
 )
@@ -68,6 +69,37 @@ def _parse_llm_response(content: str) -> tuple[str, list, dict]:
         return story, choices, status_update
     except json.JSONDecodeError:
         return content, ["继续"], status_update
+
+# Death/Madness narrative generators
+async def _generate_death_narrative(session: "GameSession") -> str:
+    # HP <= 0: generate death narrative via LLM prompt.
+    from server.llm.prompts import build_death_narrative_prompt
+    global llm_client
+    messages = build_death_narrative_prompt(session.job.value)
+    try:
+        response = await llm_client.chat_completion(messages=messages, max_tokens=300, temperature=0.7)
+        content = response["choices"][0]["message"]["content"]
+        result = _extract_json(content)
+        if result:
+            return result.get("story", "你已死亡。")
+    except Exception:
+        pass
+    return "你已死亡，故事在此终结。"
+
+async def _generate_madness_narrative(session: "GameSession") -> str:
+    # Sanity <= 0: generate madness narrative via LLM prompt.
+    from server.llm.prompts import build_madness_narrative_prompt
+    global llm_client
+    messages = build_madness_narrative_prompt(session.job.value)
+    try:
+        response = await llm_client.chat_completion(messages=messages, max_tokens=300, temperature=0.7)
+        content = response["choices"][0]["message"]["content"]
+        result = _extract_json(content)
+        if result:
+            return result.get("story", "你已陷入疯狂。")
+    except Exception:
+        pass
+    return "你已陷入疯狂，故事在此终结。"
 
 
 # Inventory helper: add item with stacking
@@ -502,6 +534,32 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
     # 增加全局回合计数
     session.turn_count = getattr(session, 'turn_count', 0) + 1
 
+    # ===== 游戏结束检查（在新 HP/Sanity 更新之后）=====
+    if session.status.hp <= 0:
+        death_narrative = await _generate_death_narrative(session)
+        session.status.is_game_over = True
+        session.status.game_over_reason = "death"
+        return death_narrative, ["重新开始"], {}
+    if session.status.sanity <= 0:
+        madness_narrative = await _generate_madness_narrative(session)
+        session.status.is_game_over = True
+        session.status.game_over_reason = "madness"
+        return madness_narrative, ["重新开始"], {}
+    chapter_end_detected = parse_chapter_end_marker(content)
+    if chapter_end_detected:
+        # 重置 chapter_round
+        session.status.chapter_round = 0
+        # 检查是否通关（第4章结束）
+        if session.status.current_chapter >= 4:
+            session.status.is_game_over = True
+            session.status.game_over_reason = "victory"
+            # victory 故事直接用 LLM 输出的内容
+            return story, ["重新开始"], {}
+        else:
+            # 触发章节奖励（不是第4章）
+            await generate_chapter_reward(session)
+            # 进入下一章
+            session.status.current_chapter += 1
     return story, choices, {}
 
 async def generate_opening_story_llm(session: GameSession) -> tuple[str, list, dict]:

@@ -56,7 +56,11 @@ def load_save_route(session_id: str):
         choices=sess.choices,
         inventory=[InventoryItem(**i.model_dump()) for i in sess.inventory],
         skills=[Skill(**s.model_dump()) for s in sess.skills],
-        status=sess.status.to_public()
+        status=sess.status.to_public(),
+        game_over=getattr(sess.status, 'game_over_reason', None),
+        is_victory=getattr(sess.status, 'is_game_over', False) and getattr(sess.status, 'game_over_reason', None) == 'victory',
+        is_death=getattr(sess.status, 'is_game_over', False) and getattr(sess.status, 'game_over_reason', None) == 'death',
+        is_madness=getattr(sess.status, 'is_game_over', False) and getattr(sess.status, 'game_over_reason', None) == 'madness',
     )
 
 @app.delete("/api/game/save/{session_id}")
@@ -120,7 +124,11 @@ async def game_action(request: GameActionRequest):
         choices=choices,
         inventory=[InventoryItem(**i.model_dump()) for i in session.inventory],
         skills=[Skill(**s.model_dump()) for s in session.skills],
-        status=session.status.to_public()
+        status=session.status.to_public(),
+        game_over=getattr(session.status, 'game_over_reason', None),
+        is_victory=getattr(session.status, 'is_game_over', False) and getattr(session.status, 'game_over_reason', None) == 'victory',
+        is_death=getattr(session.status, 'is_game_over', False) and getattr(session.status, 'game_over_reason', None) == 'death',
+        is_madness=getattr(session.status, 'is_game_over', False) and getattr(session.status, 'game_over_reason', None) == 'madness',
     )
 
 @app.get("/api/game/status/{session_id}", response_model=GameResponse)
@@ -135,5 +143,9 @@ def get_status(session_id: str):
         choices=session.choices,
         inventory=[InventoryItem(**i.model_dump()) for i in session.inventory],
         skills=[Skill(**s.model_dump()) for s in session.skills],
-        status=session.status.to_public()
+        status=session.status.to_public(),
+        game_over=getattr(session.status, 'game_over_reason', None),
+        is_victory=getattr(session.status, 'is_game_over', False) and getattr(session.status, 'game_over_reason', None) == 'victory',
+        is_death=getattr(session.status, 'is_game_over', False) and getattr(session.status, 'game_over_reason', None) == 'death',
+        is_madness=getattr(session.status, 'is_game_over', False) and getattr(session.status, 'game_over_reason', None) == 'madness',
     )

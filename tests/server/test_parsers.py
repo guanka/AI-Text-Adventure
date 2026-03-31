@@ -1,0 +1,113 @@
+import pytest
+from server.game.text_parsers import (
+    parse_item_markers,
+    parse_skill_markers,
+    parse_use_item_command,
+    parse_use_skill_command,
+)
+from server.models.game import Skill
+
+
+def test_parse_item_markers_with_quantity():
+    text = "你发现了【获得物品:符文碎片x2】"
+    assert parse_item_markers(text) == [{"name": "符文碎片", "quantity": 2}]
+
+
+def test_parse_item_markers_without_quantity():
+    text = "你获得了【获得物品:墓钥匙】"
+    assert parse_item_markers(text) == [{"name": "墓钥匙", "quantity": 1}]
+
+
+def test_parse_item_markers_multiple_markers():
+    text = "【获得物品:符文碎片x2】和【获得物品:草药x3】"
+    assert parse_item_markers(text) == [
+        {"name": "符文碎片", "quantity": 2},
+        {"name": "草药", "quantity": 3},
+    ]
+
+
+def test_parse_item_markers_empty():
+    assert parse_item_markers("") == []
+
+
+def test_parse_item_markers_no_markers():
+    assert parse_item_markers("普通的叙事文本") == []
+
+
+def test_parse_item_markers_whitespace_tolerance():
+    text = "【获得物品: 符文碎片 x2 】"
+    assert parse_item_markers(text) == [{"name": "符文碎片", "quantity": 2}]
+
+
+def test_parse_item_markers_malformed_marker():
+    # Incomplete marker should not crash and should be ignored
+    assert parse_item_markers("【获得物品:】") == []
+
+
+def test_parse_skill_markers_full_format():
+    text = "你学会了【获得技能:火球术:消耗30MP冷却3回合】"
+    assert parse_skill_markers(text) == [
+        {"name": "火球术", "mp_cost": 30, "cooldown_rounds": 3}
+    ]
+
+
+def test_parse_skill_markers_minimal_format():
+    text = "你学会了【获得技能:治疗术】"
+    assert parse_skill_markers(text) == [{"name": "治疗术", "mp_cost": 0, "cooldown_rounds": 0}]
+
+
+def test_parse_skill_markers_mp_only():
+    text = "【获得技能:护盾:消耗30 MP】"
+    assert parse_skill_markers(text) == [{"name": "护盾", "mp_cost": 30, "cooldown_rounds": 0}]
+
+
+def test_parse_skill_markers_empty():
+    assert parse_skill_markers("") == []
+
+
+def test_parse_skill_markers_no_markers():
+    assert parse_skill_markers("普通叙事") == []
+
+
+def test_parse_skill_markers_case_variation():
+    text = "【获得技能:火球术:消耗30mp冷却3回合】"
+    assert parse_skill_markers(text) == [{"name": "火球术", "mp_cost": 30, "cooldown_rounds": 3}]
+
+
+def test_parse_use_item_command_basic():
+    assert parse_use_item_command("使用符文碎片") == "符文碎片"
+
+
+def test_parse_use_item_command_alternative_label():
+    assert parse_use_item_command("使用物品草药") == "草药"
+
+
+def test_parse_use_item_command_synonyms():
+    assert parse_use_item_command("用药水") == "药水"
+
+
+def test_parse_use_item_command_non_command():
+    assert parse_use_item_command("调查遗迹") is None
+
+
+def test_parse_use_item_command_empty():
+    assert parse_use_item_command("") is None
+
+
+def test_parse_use_skill_command_matches_full_name():
+    skills = [Skill(skill_id="fire", name="火球术", description="火系法术", mp_cost=30, cooldown_rounds=3)]
+    assert parse_use_skill_command("使用火球术", skills) == skills[0]
+
+
+def test_parse_use_skill_command_phrase_match():
+    skills = [Skill(skill_id="fire", name="火球术", description="火系法术", mp_cost=30, cooldown_rounds=3)]
+    assert parse_use_skill_command("请用火球术攻击", skills) == skills[0]
+
+
+def test_parse_use_skill_command_no_match():
+    skills = [Skill(skill_id="fire", name="火球术", description="火系法术", mp_cost=30, cooldown_rounds=3)]
+    assert parse_use_skill_command("调查遗迹", skills) is None
+
+
+def test_parse_use_skill_command_empty_skills():
+    assert parse_use_skill_command("使用火球术", []) is None

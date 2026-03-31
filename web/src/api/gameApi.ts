@@ -13,6 +13,7 @@ export interface GameStatus {
   sanity_effect?: string
   chapter_round?: number
   chapter_round_max?: number
+  current_chapter?: number
 }
 
 export interface InventoryItem {
@@ -40,6 +41,10 @@ export interface GameResponse {
   status: GameStatus
   inventory: InventoryItem[]
   skills: Skill[]
+  game_over?: 'death' | 'madness' | 'victory'
+  is_victory?: boolean
+  is_death?: boolean
+  is_madness?: boolean
 }
 
 export async function startGame(username: string, job: string): Promise<GameResponse> {

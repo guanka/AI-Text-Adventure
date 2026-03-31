@@ -631,3 +631,64 @@ html, body, #root {
   padding: 1rem;
   font-family: serif;
 }
+
+.game-over-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.game-over-modal {
+  background: #fef3c7;
+  border: 0.15rem solid var(--primary);
+  border-radius: 6px;
+  width: 90%;
+  max-width: 32rem;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+
+.game-over-title {
+  padding: 1rem;
+  background: var(--primary);
+  color: #fef3c7;
+  font-family: serif;
+  font-size: 1.25rem;
+  text-align: center;
+  margin: 0;
+}
+
+.game-over-story {
+  padding: 1rem;
+  font-family: serif;
+  color: var(--text);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  background: #fffaf0;
+}
+
+.game-over-restart-btn {
+  align-self: center;
+  margin: 1rem;
+  padding: 0.8rem 1.2rem;
+  border: none;
+  border-radius: 6px;
+  background: var(--primary);
+  color: #fef3c7;
+  font-family: serif;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.game-over-restart-btn:hover {
+  background: var(--primary-hover);
+}
