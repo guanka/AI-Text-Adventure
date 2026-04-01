@@ -283,7 +283,7 @@ html, body, #root {
   min-height: 100vh;
   overflow-y: auto;
   display: flex;
-  align-items: stretch;
+  align-items: flex-start;
   justify-content: center;
 }
 
