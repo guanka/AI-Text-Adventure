@@ -6,12 +6,13 @@ interface Props {
 
 export default function StatusBar({ status }: Props) {
   const hpPercent = (status.hp / status.max_hp) * 100
+  const hasMp = typeof status.max_mp === 'number' && status.max_mp > 0
+  const mpPercent = hasMp ? (status.mp / status.max_mp) * 100 : 0
 
   return (
     <div className="status-bar">
       <article>
         <span>{status.job}</span>
-        <span> Lv.{status.level}</span>
       </article>
       <article>
         <span>HP</span>
@@ -20,6 +21,15 @@ export default function StatusBar({ status }: Props) {
         </div>
         <span>{status.hp}/{status.max_hp}</span>
       </article>
+      {hasMp && (
+        <article>
+          <span>MP</span>
+          <div className="mp-bar">
+            <div className="mp-fill" style={{ width: `${mpPercent}%` }}></div>
+          </div>
+          <span>{status.mp}/{status.max_mp}</span>
+        </article>
+      )}
     </div>
   )
 }

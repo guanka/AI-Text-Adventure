@@ -38,11 +38,7 @@ function App() {
   
   return (
     <div className="game-container">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-        <StatusBar status={gameState.status} />
-        <button onClick={() => setModalTab('items')} aria-label="打开背包">背包</button>
-        <button onClick={() => setModalTab('skills')} aria-label="打开技能">技能</button>
-      </div>
+      <StatusBar status={gameState.status} />
       <div className="game-main">
         {gameState.game_over ? (
         <GameOverModal
@@ -55,7 +51,7 @@ function App() {
         ) : (
           <> 
             {modalTab !== null && (
-              <InventoryModal
+            <InventoryModal
                 key={modalTab}
                 defaultTab={modalTab ?? 'items'}
                 isOpen={modalTab !== null}
@@ -72,6 +68,8 @@ function App() {
               choices={gameState.choices} 
               onAction={sendAction}
               isLoading={isLoading}
+              onOpenInventory={() => setModalTab('items')}
+              onOpenSkills={() => setModalTab('skills')}
             />
           </>
         )}

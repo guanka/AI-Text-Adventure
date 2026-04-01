@@ -4,9 +4,11 @@ interface Props {
   choices: string[]
   onAction: (command: string) => void
   isLoading?: boolean
+  onOpenInventory?: () => void
+  onOpenSkills?: () => void
 }
 
-export default function ChoicePanel({ choices, onAction, isLoading }: Props) {
+export default function ChoicePanel({ choices, onAction, isLoading, onOpenInventory, onOpenSkills }: Props) {
   const [showInput, setShowInput] = useState(false)
   const [command, setCommand] = useState('')
 
@@ -30,7 +32,11 @@ export default function ChoicePanel({ choices, onAction, isLoading }: Props) {
   if (isLoading) {
     return (
       <div className="choice-panel">
-        <h3>你的选择：</h3>
+        <div className="choice-header">
+          <h3>你的选择：</h3>
+          {onOpenInventory && <button className="choice-action-btn" onClick={onOpenInventory} disabled={isLoading}>背包</button>}
+          {onOpenSkills && <button className="choice-action-btn" onClick={onOpenSkills} disabled={isLoading}>技能</button>}
+        </div>
         <div className="loading-indicator">
           <span className="loading-dots">
             <span></span>
@@ -45,7 +51,11 @@ export default function ChoicePanel({ choices, onAction, isLoading }: Props) {
 
   return (
     <div className="choice-panel">
-      <h3>你的选择：</h3>
+      <div className="choice-header">
+        <h3>你的选择：</h3>
+        {onOpenInventory && <button className="choice-action-btn" onClick={onOpenInventory} disabled={isLoading}>背包</button>}
+        {onOpenSkills && <button className="choice-action-btn" onClick={onOpenSkills} disabled={isLoading}>技能</button>}
+      </div>
       <div className="choice-list">
         {choices.map((choice, i) => (
           <button
