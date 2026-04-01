@@ -15,8 +15,12 @@ body {
   padding: 0;
 }
 
-html, body, #root {
+html, body {
   height: 100%;
+}
+#root {
+  min-height: 100%;
+  height: auto;
 }
 
 .game-container {
@@ -285,6 +289,9 @@ html, body, #root {
   display: flex;
   align-items: flex-start;
   justify-content: center;
+  /* Breathing room around content (no fixed viewport height) */
+  padding: 1rem;
+  box-sizing: border-box;
 }
 
 .start-card {
@@ -294,9 +301,12 @@ html, body, #root {
   border-left: 0.15rem solid var(--primary);
   border-right: 0.15rem solid var(--primary);
   padding: 4%;
+  /* Ensure card remains well-contained on smaller viewports */
   display: flex;
   flex-direction: column;
-  gap: 4%;
+  gap: 1rem;
+  box-sizing: border-box;
+  max-width: 100%;
 }
 
 .start-card h1 {
@@ -334,7 +344,7 @@ html, body, #root {
 .job-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 2%;
+  gap: 0.5rem;
 }
 
 .job-btn {
@@ -369,14 +379,15 @@ html, body, #root {
 
 .start-btn {
   width: 100%;
-  padding: 4%;
+  padding: 0.75rem;
   background: var(--primary);
   color: #fef3c7;
   border: none;
-  border-radius: 2%;
+  border-radius: 0.25rem;
   font-size: 1rem;
   cursor: pointer;
   transition: background 0.2s;
+  margin: 0;
 }
 
 .start-btn:hover:not(:disabled) {
@@ -390,12 +401,13 @@ html, body, #root {
 
 .sessions-btn {
   width: 100%;
-  padding: 3%;
-  margin-top: 2%;
+  padding: 0.6rem;
+  margin-top: 0.5rem;
+  margin-bottom: 0;
   background: transparent;
   color: var(--primary);
   border: 0.1rem solid var(--primary);
-  border-radius: 2%;
+  border-radius: 0.25rem;
   font-size: 0.9rem;
   cursor: pointer;
   transition: all 0.2s;

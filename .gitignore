@@ -8,3 +8,6 @@ __pycache__/
 .DS_Store
 *.egg-info
 dist/
+.sisyphus/
+.pytest_cache/
+.coverage
