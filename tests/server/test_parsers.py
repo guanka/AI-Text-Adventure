@@ -116,3 +116,13 @@ def test_parse_use_skill_command_no_match():
 
 def test_parse_use_skill_command_empty_skills():
     assert parse_use_skill_command("使用火球术", []) is None
+
+
+def test_parse_skill_markers_raw_llm_output_format():
+    text = "消耗5MP冷却0回合\n圣光术:消耗10MP冷却3回合\n治疗祷言:消耗15MP冷却5回合\n神圣护盾:消耗20MP冷却8回合"
+    result = parse_skill_markers(text)
+    assert result == [
+        {"name": "圣光术", "mp_cost": 10, "cooldown_rounds": 3},
+        {"name": "治疗祷言", "mp_cost": 15, "cooldown_rounds": 5},
+        {"name": "神圣护盾", "mp_cost": 20, "cooldown_rounds": 8},
+    ]

@@ -493,7 +493,7 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
         skills=[s.model_dump() for s in session.skills],
     )
 
-    response = await llm_client.chat_completion(messages=messages, temperature=0, max_tokens=500)
+    response = await llm_client.chat_completion(messages=messages, temperature=0, max_tokens=1000)
     content = response["choices"][0]["message"]["content"]
 
     story, choices, status_update, new_items = _parse_llm_response(content)

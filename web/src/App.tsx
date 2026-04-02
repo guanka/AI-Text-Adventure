@@ -8,6 +8,7 @@ import { useGameStore } from './stores/gameStore'
 import { GameResponse } from './api/gameApi'
 import InventoryModal from './components/InventoryModal'
 import GameOverModal from './components/GameOverModal'
+import InitScreen from './components/InitScreen'
 
 function App() {
   const { gameState, startGame, sendAction, isLoading, useItem, useSkill } = useGameStore()
@@ -29,6 +30,9 @@ function App() {
   }
   
   if (!gameState) {
+    if (isLoading) {
+      return <InitScreen job={lastJob} />
+    }
   return <StartScreen onStart={(username, job) => {
     setLastUsername(username)
     setLastJob(job)

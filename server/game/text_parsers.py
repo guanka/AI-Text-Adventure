@@ -53,6 +53,7 @@ def parse_skill_markers(text: str) -> List[Dict[str, object]]:
       (火球术:消耗30MP冷却3回合)
       (护盾:消耗30 MP)
       (治疗)
+      圣光术:消耗10MP冷却3回合
 
     Returns a list of dicts: [{"name": "火球术", "mp_cost": 30, "cooldown_rounds": 3}, ...]
     If mp_cost or cooldown_rounds are not specified, they default to 0.
@@ -61,17 +62,29 @@ def parse_skill_markers(text: str) -> List[Dict[str, object]]:
     if not text:
         return []
 
-    # Allow variations like 消耗30MP冷却3回合, 消耗30 mp, or just 30MP.
-    pattern = re.compile(
+    p1 = re.compile(
         r"(?:\(|（)(\w+)(?::\s*消耗\s*(\d+)\s*(?:MP|mp)?\s*(?:冷却\s*(\d+)\s*回合)?\s*)?(?:\)|）)",
         re.IGNORECASE,
     )
+    p2 = re.compile(
+        r"(\w+):\s*消耗\s*(\d+)\s*(?:MP|mp)?\s*(?:冷却\s*(\d+)\s*回合)?",
+        re.IGNORECASE,
+    )
+    seen: set[str] = set()
     results: List[Dict[str, object]] = []
-    for m in pattern.finditer(text):
+    for m in p1.finditer(text):
         name = (m.group(1) or "").strip()
-        mp_cost = int(m.group(2)) if m.group(2) is not None else 0
-        cooldown = int(m.group(3)) if m.group(3) is not None else 0
-        if name:
+        if name and name not in seen:
+            seen.add(name)
+            mp_cost = int(m.group(2)) if m.group(2) is not None else 0
+            cooldown = int(m.group(3)) if m.group(3) is not None else 0
+            results.append({"name": name, "mp_cost": mp_cost, "cooldown_rounds": cooldown})
+    for m in p2.finditer(text):
+        name = (m.group(1) or "").strip()
+        if name and name not in seen:
+            seen.add(name)
+            mp_cost = int(m.group(2)) if m.group(2) is not None else 0
+            cooldown = int(m.group(3)) if m.group(3) is not None else 0
             results.append({"name": name, "mp_cost": mp_cost, "cooldown_rounds": cooldown})
     return results
 
