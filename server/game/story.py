@@ -10,6 +10,7 @@ from server.llm.prompts import (
     CHAPTER_REWARD_PROMPT,
     build_initial_skills_prompt,
     build_chapter_reward_prompt,
+    build_chapter_title_prompt,
 )
 from server.game.text_parsers import (
     parse_item_markers,
@@ -602,17 +603,26 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
     return story, choices, {}
 
 async def generate_opening_story_llm(session: GameSession) -> tuple[str, list, dict]:
-    """使用 LLM 生成开局故事"""
     global llm_client
-    # 生成开局技能（若有需要）
     try:
         await generate_initial_skills(session)
     except Exception:
         pass
-    chapter_info = CHAPTER_1_NODES[session.current_node_idx]
-    chapter_outline = await generate_chapter_outline(chapter_info.get("title"), chapter_info.get("description"))
+    messages = build_chapter_title_prompt(session.job.value)
+    chapter_title = "未知的冒险"
+    chapter_desc = "一段神秘的经历"
+    try:
+        response = await llm_client.chat_completion(messages=messages, max_tokens=100, temperature=0.9)
+        content = response["choices"][0]["message"]["content"]
+        _, json_str = _extract_json(content)
+        data = json.loads(json_str)
+        chapter_title = data.get("title", chapter_title)
+        chapter_desc = data.get("description", chapter_desc)
+    except Exception:
+        pass
+    chapter_outline = await generate_chapter_outline(chapter_title, chapter_desc)
     session.chapter_outline = chapter_outline
-    session.current_chapter = chapter_info.get("name")
+    session.current_chapter = chapter_title
     session.status.chapter_round_max = 40
     session.status.chapter_round = 0
 

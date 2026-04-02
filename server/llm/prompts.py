@@ -15,6 +15,12 @@ CHAPTER_OUTLINE_PROMPT = """你是魔法克苏鲁风格文字冒险游戏的剧�
 只输出故事梗概文本，不要输出其他内容。
 """
 
+CHAPTER_TITLE_PROMPT = """你是魔法克苏鲁风格文字冒险游戏的剧情设计师。
+为{job}玩家随机生成一个全新的第一章主题，必须严格按以下JSON格式输出，不要输出其他内容：
+{{"title":"章节标题（4-8字）","description":"章节核心描述（50字以内，包含场景、冲突、氛围）"}}
+要求：每次必须不同，从以下方向随机选择：古墓、深渊、迷雾森林、废弃修道院、海底遗迹、虚空裂缝、血色沙漠、冰封王座、暗影沼泽、诅咒村庄。
+"""
+
 INITIAL_SKILLS_PROMPT = """你是技能设计师。根据玩家职业设计3-4个初始技能。
 只使用以下格式输出技能，每行一个技能：
 (技能名:消耗NMP冷却M回合)
@@ -62,6 +68,11 @@ def build_game_outline(
 ) -> List[Dict]:
     return [
         {"role": "user", "content": f"{CHAPTER_OUTLINE_PROMPT} 章节名称：{chatper_name} 描述 {chapter_desc}"}
+    ]
+
+def build_chapter_title_prompt(job: str) -> List[Dict]:
+    return [
+        {"role": "user", "content": CHAPTER_TITLE_PROMPT.format(job=job)}
     ]
 
 def build_initial_skills_prompt(job: str) -> List[Dict[str, str]]:
