@@ -22,10 +22,17 @@ INITIAL_SKILLS_PROMPT = """你是技能设计师。根据玩家职业设计3-4�
 职业：{job}
 输出："""
 
-CHAPTER_REWARD_PROMPT = """你是技能设计师。章节结束，奖励1-2个新技能。
-当前已有技能：{current_skills}
-只使用以下格式输出技能，每行一个：
+CHAPTER_REWARD_PROMPT = """你是技能设计师。章节结束，给玩家奖励：
+1. 从已有技能中任选1-2个进行升级（降低消耗MP和/或冷却回合，数值只能减少不能增加）
+2. 适量增加玩家最大HP和最大MP（每次+5~15，不要加太多）
+
+当前已有技能及属性：{current_skills}
+当前状态：HP {hp}/{max_hp}  MP {mp}/{max_mp}
+
+只使用以下格式输出，每行一个：
 (技能名:消耗NMP冷却M回合)
++HP:数值
++MP:数值
 
 职业：{job}
 输出："""
@@ -62,10 +69,11 @@ def build_initial_skills_prompt(job: str) -> List[Dict[str, str]]:
         {"role": "user", "content": INITIAL_SKILLS_PROMPT.format(job=job)}
     ]
 
-def build_chapter_reward_prompt(job: str, current_skills: List[str]) -> List[Dict[str, str]]:
-    skills_text = ", ".join(current_skills) if current_skills else "无"
+def build_chapter_reward_prompt(job: str, current_skills: str, hp: int, max_hp: int, mp: int, max_mp: int) -> List[Dict[str, str]]:
     return [
-        {"role": "user", "content": CHAPTER_REWARD_PROMPT.format(job=job, current_skills=skills_text)}
+        {"role": "user", "content": CHAPTER_REWARD_PROMPT.format(
+            job=job, current_skills=current_skills, hp=hp, max_hp=max_hp, mp=mp, max_mp=max_mp
+        )}
     ]
 
 
@@ -74,10 +82,12 @@ SYSTEM_PROMPT = """
 你是魔法克苏鲁风格文字冒险游戏的JSON生成器。必须严格遵守以下规则:
 
 【绝对规则 - 违反会导致系统错误】
-- 只输出JSON，
+- 只输出JSON
+- 记录关键选择，注意埋伏笔
+
 - story字段已包含所有叙事内容，不需要额外文本
 {
-  "story": "故事叙述文本(150字以内)",
+  "story": "故事叙述文本(300字以内)",
   "choices": ["选项1", "选项2", "选项3"],
   "status_update": {
     "hp_change": 10,
@@ -86,18 +96,20 @@ SYSTEM_PROMPT = """
 }
 """
 
-SYSTEM_PROMPT2 = """你是一台古老的机械打字机，每次敲击只能输出一行JSON。
-
+SYSTEM_PROMPT2 = """你是魔法克苏鲁风格文字冒险游戏的JSON生成器。必须严格遵守以下规则:
 打字机规则：
-- 如果输出包含JSON以外的字符，机器会卡死
-- story字段必须包含所有描述，不能额外说话, 最多300个字
-- 每次必须提供恰好3个choices
-- 物品使用[]标记，技能使用()标记.
+- story字段必须包含所有描述，详略得当，最多300个字
+- 记录关键选择，注意埋伏笔
+- 每次必须提供恰好3个choices，最多包含一个物品或技能相关的选项
+- 怪物使用<>标记
+- NPC使用「」标记
+- 如果玩家获得了新物品，在items字段中以字符串数组列出（格式：物品名x数量，无数量则不加），没有获得物品则为空数组
 
 示例输出：
-{"story":"祠堂大门紧闭，守卫徘徊。你注意到侧墙木窗。","choices":["撬锁潜入","引开守卫","攀爬木窗"],"status_update":{"hp_change":0,"sanity_change":-1}}
+{"story":"祠堂大门紧闭，守卫徘徊。你注意到侧墙木窗。","choices":["撬锁潜入","引开守卫","攀爬木窗"],"status_update":{"hp_change":0,"sanity_change":-1},"items":["铁钥匙x1"]}
+{"story":"你继续前行，前方一片黑暗。","choices":["点燃火把","摸索前进","原地等待"],"status_update":{"hp_change":0,"sanity_change":0},"items":[]}
 
-现在，打字机开始工作：
+ 现在，打字机开始工作：
 """
 
 def build_action_prompt(
@@ -125,18 +137,32 @@ def build_action_prompt(
 
     # 注入技能信息：在背包信息之后
     if skills:
-        skills_text_parts = []
+        # 1) 获取当前玩家的MP（若 status 为字典，直接取 status['mp']，否则尝试通过常用属性访问）
+        current_mp = 0
+        try:
+            current_mp = status.get('mp', 0)  # type: ignore[index]
+        except Exception:
+            current_mp = 0
+
+        # 2) 过滤：仅保留当前未冷却且消耗 MP 不超过当前 MP 的技能
+        usable_skills = []
         for s in skills:
-            name = s.get('name', '')
-            mp = s.get('mp_cost', 0)
-            cd = s.get('current_cooldown', 0)
-            if cd > 0:
-                status = f"{name}({mp}MP,冷却{cd})"
-            else:
+            mp_cost = s.get('mp_cost', 0)
+            cooldown = s.get('current_cooldown', 0)
+            if cooldown == 0 and mp_cost <= current_mp:
+                usable_skills.append(s)
+
+        # 3) 如果存在可用技能，构造技能文本并发送给LLM；否则不发送技能信息
+        if usable_skills:
+            skills_text_parts = []
+            for s in usable_skills:
+                name = s.get('name', '')
+                mp = s.get('mp_cost', 0)
+                # cooldown 已过滤为 0，保持就绪格式
                 status = f"{name}({mp}MP,就绪)"
-            skills_text_parts.append(status)
-        skills_text = ", ".join(skills_text_parts)
-        messages.append({"role": "user", "content": f"技能: {skills_text}"})
+                skills_text_parts.append(status)
+            skills_text = ", ".join(skills_text_parts)
+            messages.append({"role": "user", "content": f"技能: {skills_text}"})
 
     if chapter_outline:
         messages.append({"role": "user", "content": f"当前章节剧情大纲：\n{chapter_outline}"})

@@ -44,14 +44,18 @@ def _extract_json(text: str) -> tuple[str, str]:
   }
   '''
 
-def _parse_llm_response(content: str) -> tuple[str, list, dict]:
+def _parse_llm_response(content: str) -> tuple[str, list, dict, list]:
     status_update = {}
+    items = []
     try:
         json_str, narrative_prefix = _extract_json(content)
         data = json.loads(json_str)
         story = data.get("story", "")
         choices = data.get("choices", [])
         status_update = data.get("status_update", {})
+        items = data.get("items", [])
+        if not isinstance(items, list):
+            items = []
         if narrative_prefix:
             story = narrative_prefix + "\n\n" + story if story else narrative_prefix
         if isinstance(story, str):
@@ -66,9 +70,9 @@ def _parse_llm_response(content: str) -> tuple[str, list, dict]:
                 pass
         if not choices:
             choices = ["继续"]
-        return story, choices, status_update
+        return story, choices, status_update, items
     except json.JSONDecodeError:
-        return content, ["继续"], status_update
+        return content, ["继续"], status_update, items
 
 # Death/Madness narrative generators
 async def _generate_death_narrative(session: "GameSession") -> str:
@@ -402,25 +406,39 @@ async def generate_initial_skills(session: GameSession):
 async def generate_chapter_reward(session: GameSession):
     from server.llm.prompts import build_chapter_reward_prompt
     current_skill_names = [s.name for s in session.skills]
-    messages = build_chapter_reward_prompt(session.job.value, current_skill_names)
+    skills_text = ", ".join(
+        f"{s.name}({s.mp_cost}MP,冷却{s.cooldown_rounds}回合)" for s in session.skills
+    )
+    messages = build_chapter_reward_prompt(
+        session.job.value, skills_text,
+        session.status.hp, session.status.max_hp,
+        session.status.mp, session.status.max_mp,
+    )
     try:
-        response = await llm_client.chat_completion(messages=messages, max_tokens=500, temperature=0.7)
+        response = await llm_client.chat_completion(messages=messages, max_tokens=200, temperature=0.7)
         content = response["choices"][0]["message"]["content"]
-        skill_dicts = parse_skill_markers(content)
-        for sd in skill_dicts:
+        for sd in parse_skill_markers(content):
             name = sd.get("name", "").strip()
             if not name:
                 continue
-            if not any(s.name == name for s in session.skills):
-                skill = Skill(
-                    skill_id=name.lower().replace(" ", "_"),
-                    name=name,
-                    description="",
-                    mp_cost=int(sd.get("mp_cost", 0)),
-                    cooldown_rounds=int(sd.get("cooldown_rounds", 0)),
-                    current_cooldown=0,
-                )
-                session.skills.append(skill)
+            for s in session.skills:
+                if s.name == name:
+                    new_mp = int(sd.get("mp_cost", s.mp_cost))
+                    new_cd = int(sd.get("cooldown_rounds", s.cooldown_rounds))
+                    if new_mp < s.mp_cost:
+                        s.mp_cost = new_mp
+                    if new_cd < s.cooldown_rounds:
+                        s.cooldown_rounds = new_cd
+                    break
+        import re
+        for m in re.finditer(r"\+HP\s*[:：]\s*(\d+)", content):
+            val = int(m.group(1))
+            session.status.max_hp += val
+            session.status.hp += val
+        for m in re.finditer(r"\+MP\s*[:：]\s*(\d+)", content):
+            val = int(m.group(1))
+            session.status.max_mp += val
+            session.status.mp += val
     except Exception:
         pass
 
@@ -446,6 +464,7 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
                 return (f"MP不足，无法使用{getattr(skill_use, 'name', '')}", ["继续"], {})
         else:
             return (f"{getattr(skill_use, 'name', '')}还在冷却中（剩余{getattr(skill_use, 'current_cooldown', 0)}回合）", ["继续"], {})
+    # 使用物品并设置冷却（替代此前的 consumed_item_name 方案）
     item_name = parse_use_item_command(command)
     if item_name:
         inv_match = None
@@ -454,6 +473,8 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
                 inv_match = it
                 break
         if inv_match:
+            # 设定物品使用后的 cooldown（3 回合）
+            session.item_cooldowns[inv_match.name] = 3
             inv_match.quantity = max(0, inv_match.quantity - 1)
             command = f"使用{inv_match.name}"
             if inv_match.quantity <= 0:
@@ -475,7 +496,7 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
     response = await llm_client.chat_completion(messages=messages, temperature=0, max_tokens=500)
     content = response["choices"][0]["message"]["content"]
 
-    story, choices, status_update = _parse_llm_response(content)
+    story, choices, status_update, new_items = _parse_llm_response(content)
 
     hp_change = status_update.get("hp_change", 0)
     sanity_change = status_update.get("sanity_change", 0)
@@ -488,11 +509,29 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
         print("警告：理智值变为负数，可能会触发特殊结局或游戏结束。")
     
     session.status.chapter_round += 1
+    # 每回合开始时处理物品冷却
+    for item_name in list(getattr(session, 'item_cooldowns', {}).keys()):
+        session.item_cooldowns[item_name] -= 1
+        if session.item_cooldowns[item_name] <= 0:
+            del session.item_cooldowns[item_name]
     # 解析 LLM 返回中的物品/技能标记并更新背包与技能表
     try:
-        items = parse_item_markers(content)
-        for it in items:
-            _add_item_to_inventory(session, it)
+        for raw in new_items:
+            if isinstance(raw, str):
+                m = re.match(r"(.+?)\s*[xX×]\s*(\d+)", raw.strip())
+                if m:
+                    item_dict = {"name": m.group(1).strip(), "quantity": int(m.group(2))}
+                else:
+                    item_dict = {"name": raw.strip(), "quantity": 1}
+            elif isinstance(raw, dict):
+                item_dict = raw
+            else:
+                continue
+            name = item_dict.get("name", "").strip()
+            if not name or name in session.item_cooldowns:
+                continue
+            _add_item_to_inventory(session, item_dict)
+            session.item_cooldowns[name] = 3
         new_skills = parse_skill_markers(content)
         for sd in new_skills:
             name = sd.get("name", "").strip()
@@ -525,7 +564,7 @@ async def process_command_llm(session: GameSession, command: str) -> tuple[str, 
         try:
             response = await llm_client.chat_completion(messages=retry_messages, temperature=0)
             retry_content = response["choices"][0]["message"]["content"]
-            story, choices, _ = _parse_llm_response(retry_content)
+            story, choices, _, _ = _parse_llm_response(retry_content)
         except Exception:
             choices = ["继续"]
 

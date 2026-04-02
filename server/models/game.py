@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Dict
 from enum import Enum
 
 class InventoryItem(BaseModel):
@@ -140,6 +140,8 @@ class GameSession(BaseModel):
     save_time: Optional[str] = None
     save_name: Optional[str] = None
     turn_count: int = 0
+    # 物品冷却：同名物品在拾取/使用后若处于冷却期，不再被加入/重复触发
+    item_cooldowns: Dict[str, int] = {}
     memory_immediate: List[dict] = []
     memory_scene: str = ""
     memory_long: MemoryLong = Field(default_factory=MemoryLong)
